@@ -1,0 +1,1012 @@
+################################################################################
+## SAMIZDAT PROJECT
+## (2) DATA TIDYING AND DESCRIPTIVES
+## R script written by Jose Luis Estevez (University of Helsinki)
+## Date: Sep 17th, 2025
+################################################################################
+
+# R PACKAGES REQUIRED
+library(readxl) # for loading the xlsx file
+library(data.table);library(tidyverse);library(dplyr) # for data wrangling
+library(ggpubr);library(RColorBrewer);library(scales) # for visualization purposes
+library(stringr) # for detection of text patterns
+library(maps) # for geopgraphic data
+library(survival) # for expanding data to event-history format
+library(bshazard) # for smoothed hazard probabilities
+library(igraph);library(netseg) # for network descriptives and visualizations
+library(broom) # for model's presentation
+
+# Clean the environment
+rm(list = ls())
+
+# Load data
+load('data/data1_samizdat_periodicals.RData')
+cities <- as.data.table(read_excel("data/data2_cities.xlsx"))
+journal_participants <- as.data.table(read_excel("data/data3_journal_participants_enriched.xlsx"))
+repression <- as.data.table(read.csv('data/data4_istochnik_repression.csv'))
+
+# Set theme for plots 
+source('0_Samizdat_theme.R')
+theme_set(theme_paper)
+
+################################################################################
+
+# TURN INTO DATAFRAME ----
+
+periodicals <- do.call(rbind, lapply(periodicals_details, function(x) {
+  # Split city, country, language, and subject by newline and trim spaces
+  city_split <- str_split(x$city, "\n") %>% sapply(str_trim)  
+  country_split <- str_split(x$country, "\n") %>% sapply(function(c) str_trim(gsub("\\(.*?\\)", "", c)))
+  language_split <- str_split(x$language, "\n") %>% sapply(str_trim)
+  subject_split <- str_split(x$subject, "\n") %>% sapply(str_trim)
+  # Create data frame
+  data.frame(
+    title = paste(x$title, collapse = " "),
+    title_cyrillic = paste(x$title_cyrillic, collapse = " "),
+    start = paste(x$start, collapse = " "),
+    end = paste(x$end, collapse = " "),
+    city = paste(city_split, collapse = "|"),
+    country = paste(country_split, collapse = "|"),
+    language = paste(language_split, collapse = "|"),
+    subject = paste(subject_split, collapse = "|"),
+    stringsAsFactors = FALSE
+  )
+}))
+
+# Turn into data table and refine some variables
+periodicals <- as.data.table(periodicals)
+
+# Add an ID to all periodicals
+periodicals$id <- paste('journ',sprintf("%03d",1:length(periodicals_details)),sep='_')
+periodicals <- periodicals[,c(9,1:8)]
+
+# Titles in lower case
+periodicals[,title := tools::toTitleCase(tolower(title))]
+periodicals[,title_cyrillic := tools::toTitleCase(tolower(title_cyrillic))]
+# If end is '', use NA instead
+periodicals[end == '',end := NA]
+# Define years as numbers
+periodicals[,start := as.integer(start)]
+periodicals[,end := as.integer(end)]
+
+# For country and city, if 'unknown' or '', use NA instead
+periodicals[country %in% c('','unknown'),.(id,title,country,city)]
+periodicals[country %in% c('','unknown'),country := NA]
+periodicals[city %in% c('','unknown'),.(id,title,country,city)]
+periodicals[city %in% c('','unknown'),city := NA]
+# There are an additional 29 cases that read s.l. "sine loco"
+periodicals[str_detect(city,'s.l.'),.(id,title,country,city)] 
+periodicals[,sineloco := ifelse(str_detect(city,'s.l.'),'Sine loco','Known city')]
+# But in 24 of the 29 cases, we know the country at least
+# 24 journals with known multiple places
+periodicals[str_detect(city,'\\|'),.(id,title,country,city)]
+# Let's mark these as multi-location
+periodicals[,multicity := ifelse(str_detect(city,"\\|"),'Several locations','One location')]
+# How many of these in Moscow or Leningrad?
+periodicals[multicity == 'Several locations',sum(str_detect(city,'Moscow|Leningrad'))] # 17
+periodicals[multicity == 'Several locations',sum(str_detect(city,'Moscow'))] # 14
+
+# If s.l. without no specific country, let's consider city as missing
+periodicals[city == 's.l.',city := NA]
+periodicals[,table(city,useNA='always')] # 9 NAs
+
+################################################################################
+
+# SOME DESCRIPTIVES ----
+
+# When where these journals created?
+periodicals[,range(start)] # 1956-1986
+hist(periodicals[,start], breaks = 31)
+
+# When where these journals closed?
+nrow(periodicals[is.na(end)]) # 43 is not stated when they finished
+periodicals[,range(end,na.rm=TRUE)] # 1956-2013
+hist(periodicals[,end], breaks = 31)
+# More details
+nrow(periodicals[end <= 1990]) # 247 journals closed up to 1990
+nrow(periodicals[end > 1990]) # 14 journals closed after 1990
+
+# Journals by country
+# To look at this better, let's split, so we can have journal-country information
+periodical_country <- periodicals %>%
+  separate_rows(country, sep = "\\|")
+periodical_country <- as.data.table(periodical_country)
+# How many journals found in X country? 
+periodical_country %>%
+  group_by(country) %>%
+  summarize(journals = n()) %>%
+  arrange(desc(journals)) # More than 2/3 in Russia
+
+# Journals by city 
+# To look at this better, let's split, so we can have journal-city information
+periodical_city <- periodicals %>%
+  separate_rows(city, sep = "\\|")
+periodical_city <- as.data.table(periodical_city)
+# How many journals in X city?
+periodical_city %>%
+  group_by(city) %>%
+  summarize(journals = n()) %>%
+  arrange(desc(journals)) # Large presence in Moscow (107) and Leningrad (64)
+
+# Journals by subject
+# To look at this better, let's split, so we can have journal-subject information
+periodical_subject <- periodicals %>%
+  separate_rows(subject, sep = "\\|")
+periodical_subject <- as.data.table(periodical_subject)
+# How many journals include X subject
+periodical_subject %>%
+  group_by(subject) %>%
+  summarize(journals = n()) %>%
+  arrange(desc(journals)) 
+
+################################################################################
+
+# MAP ---- 
+
+worldmap <- as.data.table(map_data('world')) # Soviet Union's map
+# Highlight the former Soviet Union
+worldmap[,ussr := ifelse(region %in% c('Russia','Ukraine','Belarus','Moldova',
+                                       'Lithuania','Latvia','Estonia','Georgia','Armenia','Azerbaijan',
+                                       'Kazakhstan','Kyrgyzstan','Tajikistan','Turkmenistan','Uzbekistan'),
+                         'USSR','Abroad')]
+
+# Coordinates of the cities in the data
+print(cities)
+# Merge this data
+periodical_city <- merge(periodical_city,cities,by='city',all.x=TRUE)
+# Information missing?
+periodical_city[is.na(lat),table(city,country,useNA='always')]
+
+# One observation per city-journal only
+static <- periodical_city %>%
+  group_by(city,lat,long) %>%
+  summarize(N = n())
+static <- as.data.table(static)
+
+# Visualization
+tiff(filename="figures/Fig1.tiff",
+     width=18, height=12,units="cm", 
+     compression="lzw",bg="white",res=1000)
+ggplot() + 
+  geom_polygon(data = worldmap,
+               aes(x=long,y=lat,group=group,fill=ussr),color='grey40') +
+  coord_fixed(ratio = 1.75,xlim = c(24,145),ylim = c(36,75)) + 
+  scale_fill_manual(values = c('grey95','antiquewhite3')) +
+  geom_point(data = static,aes(x=long,y=lat,size=N),color='red3',alpha=1/2) + 
+  labs(x='Longitude',y='Latitute',size='Periodicals') +
+  guides(fill = "none") + # Exclude fill from the legend
+  theme(legend.position = 'top') 
+dev.off()
+
+################################################################################
+
+# VARIABLE CREATION: LIFESPAN COHORT, LOCATION, SUBJECT AND TEAM SIZE ----
+
+# 1) Lifespan: How many years did journals lasted?
+periodicals[,yearsactive := end - start]
+# Mean duration
+periodicals[,mean(yearsactive, na.rm=TRUE)] # 3.18 years on average
+periodicals[,median(yearsactive, na.rm=TRUE)] # median 1 year
+
+# 2) Cohort by year of creation 1956-1968, 1969-1979, 1980-1986
+periodicals[,cohort := cut(start,c(1955,1968,1979,1986), right=TRUE)]
+periodicals[,cohort := factor(cohort, labels=c('1956-1968','1969-1979','1980-1986'))]
+periodicals[,table(cohort, useNA='always')]
+
+# 3) Indicators for Leningrad and Moscow (the main epicenters of dissidence), plus multicity
+periodicals[,leningrad := ifelse(str_detect(city,'Leningrad'),1,0)]
+periodicals[,leningrad := factor(leningrad, levels = c(0,1), labels = c('Elsewhere','Leningrad'))]
+periodicals[,moscow := ifelse(str_detect(city,'Moscow'),1,0)]
+periodicals[,moscow := factor(moscow, levels = c(0,1), labels = c('Elsewhere','Moscow'))]
+periodicals[,multicity := factor(multicity)]
+periodicals[,table(moscow,leningrad,multicity,useNA = 'always')] # there is an small overlap of 5 journals
+
+# 4) Indicator of subjects covered: Human rights/politics, Minorities, Religion, Music)
+unique(unlist(strsplit(periodicals$subject, "\\|"))) # all topics
+politics <- 'Defense of Rights|Economy|Socio-political'
+minorities <- 'Tatar|German|Jewish' # only these three
+# Proxies as some categories overlap
+periodicals[,politics := ifelse(str_detect(subject,politics),1,0)]
+periodicals[,politics := factor(politics, levels = c(0,1), labels = c('Else','Rights/Politics'))]
+periodicals[,minorities := ifelse(str_detect(subject,minorities),1,0)]
+periodicals[,minorities := factor(minorities, levels = c(0,1), labels = c('Else','Minorities'))]
+periodicals[,religion := ifelse(str_detect(subject,'Religion'),1,0)]
+periodicals[,religion := factor(religion, levels = c(0,1), labels = c('Else','Religion'))]
+periodicals[,music := ifelse(str_detect(subject,'Music'),1,0)]
+periodicals[,music := factor(music, levels = c(0,1), labels = c('Else','Music'))]
+
+# 5) Number of participants/editors
+participants <- alist() # Create list where allocate all the information
+# Extract information 
+for(i in seq_along(periodicals_details)){
+  participants[[i]] <- data.table(periodicals_details[[i]]$editors)
+  participants[[i]][,id := periodicals$id[i]] # add ID of the journal
+}
+# Remove those cases with no information on participants
+participants <- participants[sapply(participants,ncol) == 5] # need 5 columns
+# Turn into a data table
+participants <- do.call(rbind,participants)
+
+# Check the roles
+participants[,editor := 1*(str_detect(Role, regex("intitiator|initiator|editor", ignore_case = TRUE)))] 
+participants[,table(editor)] # almost all participants are editors
+# Total unique participants: 662
+length(participants[,unique(Participant)]) 
+# Participants who were not editors: 16
+length(participants[,unique(Participant)]) - length(participants[editor == 1,unique(Participant)])
+participants[editor == 0,table(Role)] # otherwise, compiler, distributor, etc.
+
+# Number of editors/participant per journal
+editors <- participants %>% 
+  filter(str_detect(Role,regex("intitiator|initiator|editor", ignore_case = TRUE))) %>%
+  group_by(id) %>% 
+  summarize(editors = n())
+participants <- participants %>% 
+  group_by(id) %>% 
+  summarize(participants = n())
+
+# Merge data
+periodicals <- merge(periodicals,editors,by='id',all.x=TRUE)
+periodicals[,table(editors,useNA = 'always')] # 51 cases unknown
+periodicals <- merge(periodicals,participants,by='id',all.x=TRUE)
+periodicals[,table(participants,useNA = 'always')] # 48 cases unknown
+plot(periodicals[,.(editors,participants)]) # very similar dimensions
+
+# Simplify to categorical form: 1-2, 3-4, and 5+ editors/participants
+periodicals[,editors_cat := cut(editors,c(0,2,4,periodicals[,max(editors,na.rm=TRUE)]),right=TRUE)]
+periodicals[,participants_cat := cut(participants,c(0,2,4,periodicals[,max(participants,na.rm=TRUE)]),right=TRUE)]
+periodicals[,table(editors_cat,useNA = 'always')]
+periodicals[,table(participants_cat,useNA = 'always')]
+periodicals[,editors_cat := factor(editors_cat,labels=c('1-2 editors','3-4 editors','5+ editors'))]
+periodicals[,participants_cat := factor(participants_cat,labels=c('1-2 participants','3-4 participants','5+ participants'))]
+periodicals[,table(editors_cat,participants_cat)] # Very similar dimensions again
+
+# Do we observe differences in lifespan based on these factors?
+periodicals %>% group_by(cohort) %>% summarize(mean(yearsactive,na.rm=TRUE))
+periodicals %>% group_by(leningrad) %>% summarize(mean(yearsactive,na.rm=TRUE))
+periodicals %>% group_by(moscow) %>% summarize(mean(yearsactive,na.rm=TRUE))
+periodicals %>% group_by(multicity) %>% summarize(mean(yearsactive,na.rm=TRUE))
+periodicals %>% group_by(politics) %>% summarize(mean(yearsactive,na.rm=TRUE))
+periodicals %>% group_by(minorities) %>% summarize(mean(yearsactive,na.rm=TRUE))
+periodicals %>% group_by(religion) %>% summarize(mean(yearsactive,na.rm=TRUE))
+periodicals %>% group_by(music) %>% summarize(mean(yearsactive,na.rm=TRUE))
+periodicals %>% group_by(editors_cat) %>% summarize(mean(yearsactive,na.rm=TRUE))
+periodicals %>% group_by(participants_cat) %>% summarize(mean(yearsactive,na.rm=TRUE))
+# Multicity, religion, and having a large number of participants/editors relate to longer lifespans
+
+################################################################################
+
+# PARTICIPANTS/EDITORS ----
+
+# Extract all participants' data and combine into one data.table
+participants <- rbindlist(
+  lapply(seq_along(periodicals_details), function(i) {
+    dt <- as.data.table(periodicals_details[[i]]$editors)
+    dt[, journal_id := periodicals$id[i]]  # add journal ID
+    dt
+  }), 
+  fill = TRUE
+)
+# Filter to only keep records with actual names
+
+# Clean participant names (strange characters or first name after surname)
+participants[, Participant := str_remove_all(Participant, '\\\\"')]  # Remove all quotes (Russians hard sings)
+participants[c(230, 796), Participant]
+participants[c(230, 796), Participant := c("Luk''ianenko, Levko", "Pod''iapol'skii, Grigorii")]
+participants[c(790, 792), Participant]
+participants[c(790, 792), Participant := "Kriuchkov, G. K."]
+
+# Identify editors (more robust pattern matching)
+participants[, editor := fifelse(
+  str_detect(Role, regex("intitiator|initiator|editor", ignore_case = TRUE)),
+  1L, 0L
+)]
+
+# Keep only key variables
+participants <- participants[, .(Participant, journal_id, Role, editor)]
+
+# Count participants
+uniqueN(participants[!is.na(Participant)]$Participant) # 662 unique participants
+# Count only editors
+uniqueN(participants[editor == 1][!is.na(Participant)]$Participant) # 646
+
+# Extract surnames
+participants[, surname := str_trim(str_extract(Participant, "^[^,]+"))]
+# Count unique surnames
+uniqueN(participants[!is.na(Participant)]$surname) # 628 unique surnames
+
+# Add location based on journals
+# Let's use the journal location
+participants <- merge(participants,periodicals[,.(id,country,city,start,end)],by.x='journal_id',by.y='id',all.x=TRUE)
+# Some corrections
+participants[c(276,278,280,281),]
+participants[c(276,278,280,281),city := c('Leningrad','Leningrad','Moscow','Riga')] 
+participants[c(276,278,280,281),country := c('Russia','Russia','Russia','Latvia')] 
+participants[c(276,278,280,281),]
+
+################################################################################
+
+# ADD GENDER AND ETHNIC BACKGROUND ----
+
+# Check gender 
+journal_participants[,table(gender,useNA = 'always')]
+journal_participants[gender == '?',gender := NA] # ? to NA
+journal_participants[,table(gender,useNA = 'always')]
+journal_participants[,prop.table(table(gender))*100] # percentage
+
+# Check ethnicity
+journal_participants[,table(ethnicity,useNA = 'always')] # too many categories!
+# Activate this line to reduce to first ethnic classification only
+journal_participants[,ethnicity := str_split(ethnicity, "\\|", simplify = TRUE)[,1]]
+# let's merge some groups
+journal_participants[,ethnicity2 := case_when(
+  str_detect(ethnicity,'Jewish') ~ 'Jewish',
+  str_detect(ethnicity,'Lithuanian|Latvian|Estonian') ~ 'Baltic',
+  str_detect(ethnicity,'Polish') ~ 'Polish',
+  str_detect(ethnicity,'Ukrainian|Belarussian') ~ 'Ukrainian/Belarussian',
+  str_detect(ethnicity,'Russian') ~ 'Russian',
+  str_detect(ethnicity,'Armenian|Georgian|German|Muslim|Tatar|Finnish|Romanian|English|Korean') ~ 'Other',
+  TRUE ~ NA 
+)]
+journal_participants[,table(ethnicity2,useNA = 'always')]
+journal_participants[,prop.table(table(ethnicity2))*100] 
+
+# Add the additional information
+participants <- merge(participants,
+                      journal_participants[,.(participant,surname,gender,ethnicity_suesse,ethnicity,ethnicity2)],
+                      by.x=c('Participant','surname'),
+                      by.y=c('participant','surname'),
+                      all.x=TRUE)
+participants <- participants[order(journal_id)]
+
+################################################################################
+
+# AFFILIATION NETWORK (BIPARTITE): JOURNAL-EDITOR ----
+
+# Check participants in multiple journals
+cat("Participants in multiple journals:", 
+    participants[!is.na(Participant), sum(duplicated(Participant))], "\n")
+
+# If we wanted to exclude non editors
+participants[editor == 0] # only 19 cases
+#participants[editor == 0,Participant := NA] 
+
+# Create affiliation matrix (more efficient approach)
+mtx <- with(participants,
+            table(factor(Participant, levels = unique(Participant)),
+                  factor(journal_id, levels = unique(journal_id))))
+mtx <- (mtx > 0) * 1  # Convert to binary
+
+# Verify counts match
+stopifnot(participants[!is.na(Participant), .N] == sum(mtx))
+
+# Create bipartite network
+bip.graph <- graph_from_biadjacency_matrix(mtx,directed = FALSE)
+# Define types
+V(bip.graph)$type <- ifelse(V(bip.graph)$type == TRUE,'Journal','Participant')
+
+# Visualize bipartite network
+
+# Check the data matches (for coloring)
+V(bip.graph)$name
+all(V(bip.graph)$name == c(participants[!is.na(Participant) & !duplicated(Participant)]$Participant,periodicals$id))
+
+# Add location, gender, ethnicity, launch year, and years of activity
+# This a variable capturing the main location (remember there is overlap)
+periodicals[,main_city := str_split(city, "\\|", simplify = TRUE)[,1]]
+periodicals[,geogr := ifelse(main_city == 'Leningrad','Leningrad',
+                             ifelse(main_city == 'Moscow','Moscow','Elsewhere'))]
+periodicals[,table(geogr)]
+V(bip.graph)$locs <- c(rep(NA,nrow(journal_participants)),periodicals$geogr)
+V(bip.graph)$gender <- c(participants[!is.na(Participant) & !duplicated(Participant)]$gender,
+                         rep(NA,nrow(periodicals)))
+V(bip.graph)$ethn <- c(as.character(participants[!is.na(Participant) & !duplicated(Participant)]$ethnicity2),
+                       rep(NA,nrow(periodicals)))
+V(bip.graph)$start <- c(rep(NA,nrow(journal_participants)),
+                        gsub("^\\d{2}", "", as.character(periodicals$start)))
+V(bip.graph)$coverage <- c(rep(NA,nrow(journal_participants)),
+                           paste(gsub("^\\d{2}", "", as.character(periodicals$start)),
+                                 ifelse(is.na(periodicals$end),'',gsub("^\\d{2}", "", as.character(periodicals$end))),
+                                 sep='-')) # only last two digits
+
+tiff(filename="figures/Fig2.tiff",
+     width=30, height=15,units="cm", 
+     compression="lzw",bg="white",res=1000)
+
+# Three plots in three colums
+par(mfrow=c(1,3))
+
+set.seed(0708) # set layout pattern
+lyout1 <- layout_with_fr(bip.graph)
+
+# Colors for locations
+cls <- brewer.pal(4,"Reds")[c(4,3,2)]
+
+plot(bip.graph,
+     #vertex.label = V(bip.graph)$start, 
+     vertex.label = NA,
+     #vertex.label.cex = 0.65,
+     #vertex.label.color = ifelse(V(bip.graph)$locs == 'Moscow','white','black'),     
+     vertex.size = ifelse(V(bip.graph)$type == 'Journal',5,3), 
+     vertex.shape = ifelse(V(bip.graph)$type == 'Journal','square','circle'),
+     vertex.color = ifelse(V(bip.graph)$type == 'Participant','cornsilk2', # participants
+                           ifelse(V(bip.graph)$locs == 'Moscow',cls[1],
+                                  ifelse(V(bip.graph)$locs == 'Leningrad',cls[2],cls[3]))),
+     vertex.frame.color='grey60',edge.color='grey75',
+     edge.width = 1.5,
+     layout = lyout1,
+     main = "First location \n(journal)")
+# Add legend
+legend("bottom", legend = c('Moscow-based journal','Leningrad-based journal','Journal (somewhere else)',
+                            'Journal (unknown location)','Journal participant'),
+       bty='n',col='grey60',
+       pch=c(rep(22,4),21), pt.bg=c(cls,'white','cornsilk2'),ncol=2)
+
+# Colours for gender
+cls2 <- c('navyblue','salmon')
+
+# All USSR
+plot(bip.graph,
+     vertex.label = NA,
+     vertex.size = ifelse(V(bip.graph)$type == 'Journal',3,4), 
+     vertex.shape = ifelse(V(bip.graph)$type == 'Journal','square','circle'),
+     vertex.color = ifelse(V(bip.graph)$type == 'Journal','cornsilk2',
+                           ifelse(V(bip.graph)$gender == 'm',cls2[1],cls2[2])),
+     vertex.frame.color='grey60',edge.color='grey75',
+     edge.width = 1.5,
+     layout = lyout1,
+     main = "Gender \n(participant)")
+# Add legend
+legend("bottom", legend = c('Journal','Man','Woman','Unknown gender'),
+       bty='n',col='grey60',
+       pch=c(22,rep(21,3)), pt.bg=c('cornsilk2',cls2,'white'),ncol=2)
+
+# Colours for ethnic background
+cls3 <- c('firebrick2','deepskyblue','gold2','darkorchid','limegreen','#B15928')
+
+# All USSR
+plot(bip.graph,
+     vertex.label = NA,
+     vertex.size = ifelse(V(bip.graph)$type == 'Journal',3,4), 
+     vertex.shape = ifelse(V(bip.graph)$type == 'Journal','square','circle'),
+     vertex.color = ifelse(V(bip.graph)$type == 'Journal','cornsilk2',
+                           ifelse(V(bip.graph)$ethn == 'Russian',cls3[1],
+                                  ifelse(V(bip.graph)$ethn == 'Jewish',cls3[2],
+                                         ifelse(V(bip.graph)$ethn == 'Ukrainian/Belarussian',cls3[3],
+                                                ifelse(V(bip.graph)$ethn == 'Polish',cls3[4],
+                                                       ifelse(V(bip.graph)$ethn == 'Baltic',cls3[5],cls3[6])))))),
+     vertex.frame.color='grey60',edge.color='grey75',
+     edge.width = 1.5,
+     layout = lyout1,
+     main = "Ethnic/national background \n(participant)")
+# Add legend
+legend("bottom", legend = c('Journal','Russian','Jewish','Ukrainian/Belarussian',
+                            'Polish','Baltic','Others','Unknown ethnicity'),       
+       bty='n',col='grey60',
+       pch=c(22,rep(21,7)), pt.bg=c('cornsilk2',cls3,'white'),ncol=2)
+
+dev.off()
+
+################################################################################
+
+# BRIDGING DIFFERENCES? ----
+
+# How many editors connect journals by gender and ethnicity?
+deg_desc <- data.table(name = V(bip.graph)$name,
+                       type = V(bip.graph)$type,
+                       gender = V(bip.graph)$gender,
+                       ethnicity = V(bip.graph)$ethn,
+                       degree = degree(bip.graph))
+deg_desc <- deg_desc[type == 'Participant'] # Leave only participants
+# Exclude non-editors
+eds <- participants[str_detect(Role,regex("intitiator|initiator|editor",ignore_case = TRUE))][!duplicated(Participant)]$Participant
+deg_desc <- deg_desc[name %in% eds]
+
+# Gender
+deg_desc[,table(gender,degree)]
+deg_desc[,table(gender,degree >= 2,useNA='always')] # 17 women connects journals
+
+# Ethnicity
+deg_desc[,table(ethnicity,degree,useNA = 'always')]
+deg_desc[,table(ethnicity,degree >= 2,useNA = 'always')]
+
+# Try chi-square test to see if these values are too far from what expected (based the corresponding prevalence in the population)
+# Observed sample counts
+(observed <- deg_desc[,table(gender,degree >= 2)][,'TRUE'])
+# Population proportions
+(population_props <- deg_desc[,table(gender)] / sum(deg_desc[,table(gender)]))
+# Expected counts under h_0
+(expected <- population_props * sum(observed))
+# Chi-square test
+chisq.test(x = observed, p = population_props) # we cannot say women are overrepresented
+
+# Try chi-square test...
+# Observed sample counts
+(observed <- deg_desc[,table(ethnicity,degree >= 2)][,'TRUE'])
+# Population proportions
+(population_props <- deg_desc[,table(ethnicity)] / sum(deg_desc[,table(ethnicity)]))
+# Expected counts under h_0
+(expected <- population_props * sum(observed))
+# Chi-square test
+chisq.test(x = observed, p = population_props) # within what expected
+
+################################################################################
+
+# FOCUS ON LENINGRAD'S AND MOSCOW'S SCENCES ----
+
+# Layout with three columns
+par(mfrow=c(1,2))
+
+allIDs <- V(bip.graph)$name
+
+# Leningrad 
+leningrad_jour <- periodicals[str_detect(city,'Leningrad')]$id
+leningrad_part <- participants[str_detect(city,'Leningrad')]$Participant # participants in Moscow
+leningrad <- c(leningrad_jour,leningrad_part)
+
+nodes_to_remove <- allIDs[!(allIDs %in% leningrad)] # to remove
+bip.graph_leningrad <- delete_vertices(bip.graph, nodes_to_remove)
+
+set.seed(123) # set layout pattern
+lyout2 <- layout_with_fr(bip.graph_leningrad)
+
+plot(bip.graph_leningrad,
+     vertex.label = NA,
+     vertex.size = 4, 
+     vertex.shape = ifelse(V(bip.graph_leningrad)$type == 'Journal','square','circle'),
+     vertex.color = ifelse(V(bip.graph_leningrad)$type == 'Journal','cornsilk2',
+                           ifelse(V(bip.graph_leningrad)$ethn == 'Russian',cls3[1],
+                                  ifelse(V(bip.graph_leningrad)$ethn == 'Jewish',cls3[2],
+                                         ifelse(V(bip.graph_leningrad)$ethn == 'Ukrainian/Belarussian',cls3[3],
+                                                ifelse(V(bip.graph_leningrad)$ethn == 'Polish',cls3[4],
+                                                       ifelse(V(bip.graph_leningrad)$ethn == 'Baltic',cls3[5],cls3[6])))))),  
+     vertex.frame.color='grey60',edge.color='grey75',
+     edge.width = 1.5,
+     layout = lyout2,
+     main = "Leningrad")
+# Add legend
+legend("bottom", legend = c('Journal','Russian','Jewish','Ukrainian/Belarussian',
+                            'Polish','Baltic','Others'),
+       bty='n',col='grey60',
+       pch=c(22,rep(21,6)), pt.bg=c('cornsilk2',cls3),ncol=2)
+
+# Moscow 
+moscow_jour <- periodicals[str_detect(city,'Moscow')]$id
+moscow_part <- participants[str_detect(city,'Moscow')]$Participant # participants in Moscow
+moscow <- c(moscow_jour,moscow_part)
+
+nodes_to_remove <- allIDs[!(allIDs %in% moscow)] # to remove
+bip.graph_moscow <- delete_vertices(bip.graph, nodes_to_remove)
+
+set.seed(123) # set layout pattern
+lyout3 <- layout_with_fr(bip.graph_moscow)
+
+# Visualize participant network
+plot(bip.graph_moscow,
+     vertex.label = NA, 
+     vertex.size = 4, 
+     vertex.shape = ifelse(V(bip.graph_moscow)$type == 'Journal','square','circle'),
+     vertex.color = ifelse(V(bip.graph_moscow)$type == 'Journal','cornsilk2',
+                           ifelse(V(bip.graph_moscow)$ethn == 'Russian',cls3[1],
+                                  ifelse(V(bip.graph_moscow)$ethn == 'Jewish',cls3[2],
+                                         ifelse(V(bip.graph_moscow)$ethn == 'Ukrainian/Belarussian',cls3[3],
+                                                ifelse(V(bip.graph_moscow)$ethn == 'Polish',cls3[4],
+                                                       ifelse(V(bip.graph_moscow)$ethn == 'Baltic',cls3[5],cls3[6])))))),     
+     vertex.frame.color='grey60',edge.color='grey75',
+     edge.width = 1.5,
+     layout = lyout3,
+     main = "Moscow")
+# Add legend
+legend("bottom", legend = c('Journal','Russian','Jewish','Ukrainian/Belarussian',
+                            'Polish','Baltic','Others','Unknown ethnicity'),
+       bty='n',col='grey60',
+       pch=c(22,rep(21,7)), pt.bg=c('cornsilk2',cls3,'white'),ncol=2)
+
+################################################################################
+
+# JOURNAL-TO-JOURNAL NETWORK PROJECTION ----
+
+mtx2 <- crossprod(mtx)  
+#mtx2 <- tcrossprod(mtx)  # editor-editor network instead
+mtx2[upper.tri(mtx2, diag = TRUE)] <- NA  # Remove upper triangle
+
+# Analyze ties
+cat("Total shared participants connections:", sum(mtx2, na.rm = TRUE), "\n")
+cat("Connections with >1 shared participants:", sum(mtx2 > 1, na.rm = TRUE), "\n")
+cat("Unique journal connections:", sum(mtx2 != 0, na.rm = TRUE), "\n")
+
+# Create and simplify journal network
+journal_graph <- graph_from_adjacency_matrix(mtx2, mode = "undirected", diag = FALSE) %>% 
+  simplify()
+
+# Add location data and dates
+all(V(journal_graph)$name == periodicals$id) # check it matches
+V(journal_graph)$locs <- periodicals$geogr
+V(journal_graph)$start <- gsub("^\\d{2}", "", as.character(periodicals$start))
+V(journal_graph)$coverage <- paste(gsub("^\\d{2}", "", as.character(periodicals$start)),
+                                   ifelse(is.na(periodicals$end),'',gsub("^\\d{2}", "", as.character(periodicals$end))),
+                                   sep='-')
+
+# Only Leningrad's and Moscow's journal-to-journals projections 
+network1 <- delete_vertices(journal_graph, periodicals[is.na(city) | !str_detect(city,'Leningrad')]$id)
+network2 <- delete_vertices(journal_graph, periodicals[is.na(city) | !str_detect(city,'Moscow')]$id)
+
+####################
+
+# Some SNA analyses of these projections ----
+
+# Functions to calculate connectedness and compactness (see Borgatti et al., 2022, pp. 201-204)
+calculate_connectedness <- function(g) {
+  # Create adjacency matrix where 1 = reachable, 0 = not reachable
+  reachability_matrix <- 1*!is.infinite(distances(g))
+  # Convert to undirected network (assuming undirected ties)
+  reachability_graph <- graph_from_adjacency_matrix(reachability_matrix, 
+                                                    mode = 'undirected', 
+                                                    diag = FALSE)
+  # Connectedness is the density of this reachability graph
+  edge_density(reachability_graph)
+}
+
+calculate_compactness <- function(g) {
+  dist_matrix <- distances(g)
+  # Take reciprocal of distances (1/distance)
+  reciprocal_dist <- 1/dist_matrix
+  # Remove diagonal (self-distances)
+  diag(reciprocal_dist) <- NA
+  # Calculate numerator (sum of reciprocal distances)
+  num <- sum(reciprocal_dist, na.rm = TRUE)
+  # Calculate denominator (possible dyads)
+  den <- vcount(g) * (vcount(g) - 1)
+  # Return compactness
+  num/den
+}
+
+# Table of results
+compare_cohesiveness <- function(g1, g2) {
+  metrics <- data.frame(
+    Metric = c("Journals","Journal-to-journal Ties",
+               "Density","Largest Component", "Component Ratio","Avg Path Distance",
+               "Connectedness", "Fragmentation","Compactness","Breadth",
+               "Avg Clustering"),
+    Leningrad = c(
+      vcount(g1),
+      ecount(g1),
+      edge_density(g1),
+      max(components(g1)$csize),
+      (components(g1)$no - 1) / (vcount(g1) - 1), 
+      mean_distance(g1),
+      calculate_connectedness(g1),
+      1 - calculate_connectedness(g1),
+      calculate_compactness(g1),
+      1 - calculate_compactness(g1),
+      transitivity(g1, type = "average")
+    ),
+    Moscow = c(
+      vcount(g2),
+      ecount(g2),
+      edge_density(g2),
+      max(components(g2)$csize),
+      (components(g2)$no - 1) / (vcount(g2) - 1),
+      mean_distance(g2),
+      calculate_connectedness(g2),
+      1 - calculate_connectedness(g2), 
+      calculate_compactness(g2),
+      1 - calculate_compactness(g2),
+      transitivity(g2, type = "average")
+    )
+  )
+  metrics$Difference <- metrics$Moscow - metrics$Leningrad
+  return(metrics)
+}
+results <- compare_cohesiveness(network1, network2)
+# round to 2 decimal values
+results[,2:4] <- round(results[,2:4],3)
+print(results) # print table
+
+# Permutation test for clustering coefficients
+n_permutations <- 1000
+set.seed(0708)
+diff_clustering <- replicate(n_permutations, {
+  g1_sample <- sample_degseq(degree(network1))
+  g2_sample <- sample_degseq(degree(network2))
+  transitivity(g1_sample, "average") - transitivity(g2_sample, "average")
+})
+(actual_diff <- transitivity(network1, "average") - transitivity(network2, "average"))
+(p_value <- mean(abs(diff_clustering) >= abs(actual_diff)))
+
+# See amount of ties across locations
+V(journal_graph)$geogr <- periodicals$geogr
+is.na(V(journal_graph)$geogr)
+V(journal_graph)$geogr[is.na(V(journal_graph)$geogr)] <- 'Unknown'
+mixingm(journal_graph,"geogr",full=TRUE) # ties by location
+
+################################################################################
+
+# ADD INFORMATION ON TEAM COMPOSITION (GENDER, MINORITIES, PARTICIPANT WITH PRIOR EXPERIENCE) ----
+
+# Let's find whether journals have women or ethnic minorities
+gend_ethn <- participants %>%
+  filter(!is.na(Participant)) %>% # remove journals with no participants
+  #filter(str_detect(Role,regex("intitiator|initiator|editor", ignore_case = TRUE))) %>% # consider only editors??
+  group_by(journal_id) %>%  # Group by journal
+  summarize(
+    female_count = sum(gender == 'f', na.rm = TRUE),  # Count females
+    jewish_count = sum(ethnicity == 'Jewish', na.rm = TRUE), # Count Jews
+    nonrussian_count = sum(!(ethnicity %in% c('Russian','Jewish')), na.rm = TRUE), # Count non-Russians
+  ) %>%
+  as.data.table(.)
+
+# Merge data
+periodicals <- merge(periodicals,gend_ethn,by.x='id',by.y='journal_id',all.x = TRUE)
+
+# We consider the presence or not of women, Jews and other minorities (non-Russians
+periodicals[,women := ifelse(female_count > 0,1,0)]
+periodicals[,women := factor(women, levels = c(0,1), labels = c('Else','Women'))]
+periodicals[,table(women,useNA = 'always')]
+
+periodicals[,jews := ifelse(jewish_count > 0,1,0)]
+periodicals[,jews := factor(jews, levels = c(0,1), labels = c('Else','Jews'))]
+periodicals[,table(jews,useNA = 'always')]
+
+periodicals[,nonrussians := ifelse(nonrussian_count > 0,1,0)]
+periodicals[,nonrussians := factor(nonrussians, levels = c(0,1), labels = c('Else','Non-russians'))]
+periodicals[,table(nonrussians,useNA = 'always')]
+
+##################
+
+# Let's find out participants with ties to more than one journal
+parts_multi_ties <- data.table(Participant = V(bip.graph)$name, degree = degree(bip.graph))
+parts_multi_ties <- parts_multi_ties %>% 
+  filter(!str_detect(Participant,'journ_')) %>% # remove journals
+  filter(degree > 1) # those connected to more than one journal
+parts_multi_ties # 110 of such individuals
+
+# When did individuals appear for the first time (based on participations in samizdats)
+part_start_year <- participants %>%
+  filter(!is.na(Participant)) %>% # exclude NAs
+  #filter(str_detect(Role,regex("intitiator|initiator|editor", ignore_case = TRUE))) %>%
+  group_by(Participant) %>%
+  summarise(part_start_year = min(start))
+part_start_year
+participants <- left_join(participants,part_start_year,by='Participant')
+
+prev_act <- participants %>%
+  filter(start > part_start_year) %>% # Journals with experienced participants
+  summarize(journal_id = unique(journal_id)) # extract IDs
+prev_act
+
+# Add this information
+periodicals[,prev_samizdat := ifelse(id %in% prev_act$journal_id,1,0)]
+periodicals[,prev_samizdat := factor(prev_samizdat, levels = c(0,1), 
+                                     labels = c('No prior samizdat','Prior samizdat'))]
+periodicals[,table(prev_samizdat)]
+
+################################################################################
+
+# PERIODICAL-YEAR FORMAT (1956-1990) ----
+
+# Let's turn the data into periodical-year format, covering from 1956 to 1990
+periodicals[,table(is.na(end))] # Remember we miss the end dates of 43 journals
+periodicals[is.na(end),table(start)] # most of them appear in late years
+
+# Truncate observation in 1990...
+# Classify journals based on whether they closed between 1956-91, after this
+periodicals[,closingdate := ifelse(end <= 1990,'1956-1990','after 1990')]
+periodicals[,table(closingdate, useNA='always')] # checked (14 cases of right truncation)
+periodicals[,last := ifelse(closingdate == '1956-1990', end, 1990)] 
+periodicals[,table(last,closingdate)] # checked
+# Mark non-censored as having a closing date (the event of interest)
+periodicals[,closing := ifelse(closingdate != 'after 1990',1,0)]
+periodicals[,table(closing,closingdate)] # 247 closings and 14 truncations
+
+# Let's check again the number of years active after adding these changes
+periodicals[,mean(yearsactive,na.rm=TRUE)] # 3.18 years on average
+periodicals[,median(yearsactive,na.rm=TRUE)] # 1 year is the median
+periodicals[,table(yearsactive)] # Most journals were active barely a 0 to 5 year
+
+# How many journals live for say 5 years or more?
+periodicals[yearsactive >= 5,length(id)] # 56
+periodicals[,mean(yearsactive >= 5,na.rm=TRUE)] # 21.5% of the journals
+
+##############
+
+# Expand the data
+# Since many periodicals were closed the year of the creation, lets use the start year minus 1
+periodicals[,onset := start - 1]
+
+# Whole data (from 1955 to 2013, indicating actual end dates)
+periodicals[,closing := ifelse(!is.na(end),1,0)]
+periodical_year_whole <- survSplit(data=periodicals,
+                                   cut=1955:periodicals[,max(end, na.rm = TRUE)],
+                                   start='onset',end='end',event='closing')
+# With truncation in 1990
+periodicals[,closing := ifelse(closingdate != 'after 1990',1,0)]
+periodical_year <- survSplit(data=periodicals,
+                             cut=1955:1990,
+                             start='onset',end='last',event='closing')
+# Turn into data table format
+periodical_year <- as.data.table(periodical_year)
+
+# Let's create values indicating the number of years active
+periodical_year[,onset_eha := onset-start]
+periodical_year[,last_eha := last-start]
+
+################################################################################
+
+# KAPLAN-MEIER CURVERS ---- 
+
+# General (full data)
+
+# Fit the survival model
+fit1 <- survfit(Surv(onset_eha,last_eha,closing)~1,data=periodical_year,
+                conf.type='log',conf.int=.95,type="kaplan-meier",error='greenwood')
+(hazarddata <- as.data.table(tidy(fit1)))
+
+# Get hazards
+hazarddata[,hazard := n.event/n.risk]
+# Get smoothed hazard probabilities for SE
+knotsnumber <- floor(nrow(hazarddata)/4) # observations divided by 4 (rule of thumb)
+hzp <- bshazard(fit1,data=periodical_year[!is.na(end)],nk=3) # use the knots for B-spline
+(hzp <- as.data.table(summary(hzp)$HazardEstimates))
+hzp[,time := time - 0.5] # minus a half
+
+# Visualization
+# Start year
+p1 <- ggplot(data=periodicals %>% group_by(start) %>% summarise(n = n()),
+             aes(x=start,y=n)) +
+  geom_line(alpha=.5) + geom_point() +
+  xlim(periodicals[,range(end,na.rm=TRUE)]) +
+  labs(x=NULL,y='Periodicals launched') 
+# Cessation year
+plotdata <- data.table(end =  periodicals[,min(end,na.rm = TRUE)]: periodicals[,max(end,na.rm = TRUE)])
+plotdata2 <- periodicals %>% group_by(end) %>% summarise(n = n())
+plotdata <- data.table(merge(plotdata,plotdata2,by='end',all.x=TRUE))
+plotdata[is.na(n),n := 0] # fill dates with no journal ending
+
+p2 <- ggplot(data=plotdata,
+             aes(x=end,y=n)) +
+  geom_line(alpha=.5) + geom_point(aes(size = ifelse(n == 0,NA,1.5))) +
+  ylim(c(0,30)) +
+  labs(x=NULL,y='Periodicals ceasing activity') +
+  scale_size_identity(guide = "none") # Critical for removing size legend
+
+# Active periodicals
+p3 <- ggplot(data=periodical_year_whole,aes(x=end,
+                                            fill=factor(closing,levels=0:1,labels=c('Not closing','Closing')))) +
+  geom_histogram(binwidth = 1,color='black') +
+  geom_vline(xintercept = c(1968,1979,1986,1990),linetype='dashed',color='red3') +  
+  ylim(c(0,150)) +
+  annotate(
+    "text", x = 1968 - 1.5, y = 150,  # Adjusted x-position
+    label = "Prague Spring",
+    hjust = 1,  # Right-justify
+    vjust = 0.5, # Center vertically
+    srt = 90, size = 3, color = "red3", family = "serif") +
+  annotate(
+    "text", x = 1979 - 1.5, y = 150,
+    label = "Crackdown on unofficial intellectuals",
+    hjust = 1, srt = 90, size = 3, color = "red3", family = "serif") +
+  annotate(
+    "text", x = 1986 - 1.5, y = 150,
+    label = "Glasnot",
+    hjust = 1, srt = 90, size = 3, color = "red3", family = "serif" ) +
+  annotate(
+    "text", x = 1990 - 1.5, y = 150,
+    label = "Law on Print",
+    hjust = 1, srt = 90, size = 3, color = "red3", family = "serif") +
+  scale_fill_manual(values = brewer.pal(3,"Greys")[c(1,3)]) +
+  labs(x='Calendar time',y='Active periodicals',fill=NULL) +
+  theme(legend.position = c(0.8,0.6))
+# Risk set evolution
+p4 <- ggplot(data=hazarddata,aes(time,n.risk)) +
+  geom_col(color='grey20',fill='grey75') +
+  labs(x=NULL,y='Periodicals (risk set)') 
+# Hazards
+p5 <- ggplot(data=hazarddata,aes(x=time,y=hazard)) +
+  # add smoothed harzards
+  geom_ribbon(data=hzp,
+              aes(x=time,y=hazard,ymin=lower,ymax=upper),color='grey30',linetype='dashed',alpha=1/4) +
+  geom_line(data=hzp,aes(x=time,y=hazard),linetype='twodash',color='grey15') +
+  # actual hazards
+  geom_line() + geom_point() +
+  scale_y_continuous(labels = percent_format(scale = 100),limits = c(0,1)) +
+  labs(x=NULL,y='(Smoothed) hazard probability') 
+# Survivals
+p6 <- ggplot(data=hazarddata,aes(time,estimate)) +
+  geom_ribbon(aes(ymin=conf.low,ymax=conf.high),color='grey30',linetype='dashed',alpha=1/4) +
+  geom_line() + geom_point(size=2) +
+  scale_y_continuous(labels = percent_format(scale = 100),limits = c(0,1)) +
+  labs(x='Years',y='Survival probability') 
+
+left <- ggarrange(p1,p2,p3,labels=LETTERS[1:3],nrow=3,ncol=1)
+right <- ggarrange(p4,p5,p6,labels=LETTERS[4:6],nrow=3,ncol=1)
+
+tiff(filename = "figures/Fig3.tiff", width=24, height=26, units = "cm", 
+     compression = "lzw", bg = "white", res = 1000)
+ggarrange(left,right,ncol=2)
+dev.off()
+
+################################################################################
+
+# SURVIVAL CURVES BY GEOGRAPHY, COHORT, SUBJECT, PARTICIPANTS ----
+
+# Function to fit survival model and prepare data
+fit_survival_model <- function(group_var, data) {
+  fit <- survfit(Surv(onset_eha, last_eha, closing) ~ get(group_var),
+                 data = data,
+                 conf.type = 'log', conf.int = .95, 
+                 type = "kaplan-meier", error = 'greenwood')
+  # Extract output
+  hazarddata <- as.data.table(tidy(fit))
+  hazarddata$strata <- t(hazarddata[, str_split(strata, '=')])[, 2] # clear labels
+  return(hazarddata)
+}
+
+# Function to generate plot
+generate_plot <- function(hazarddata, group_levels, color_palette, xlabel = "", ylabel = "", draw_se = FALSE) {
+  # Convert 'strata' to a factor with specified levels
+  hazarddata[, strata := factor(strata, levels = group_levels)]
+  
+  # Create the base ggplot object
+  plot <- ggplot(data = hazarddata, aes(time, estimate, color = strata, shape = strata)) +
+    geom_line() +
+    scale_y_continuous(labels = percent_format(scale = 100),limits = c(0,1)) +
+    scale_color_manual(values = rev(RColorBrewer::brewer.pal(length(group_levels) + 1, color_palette)[-1])) +
+    labs(x = xlabel, y = ylabel, color = '', shape = '', fill = '') +
+    theme(legend.position = c(0.65, 0.8))
+  # Conditionally add the geom_ribbon layer
+  if (draw_se) {
+    plot <- plot + geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = strata), linetype = 'dashed', alpha = 1/4)
+  }
+  return(plot)
+}
+
+# Survival analysis parameters
+# Variables of interest
+group_vars <- c("cohort",
+                "politics","minorities","religion","music",
+                "participants_cat", "women","jews","nonrussians", "prev_samizdat",
+                "leningrad","moscow","multicity")
+
+group_levels_list <- list(
+  rev(levels(periodical_year$cohort)),
+  rev(levels(periodical_year$politics)), rev(levels(periodical_year$minorities)),
+  rev(levels(periodical_year$religion)), rev(levels(periodical_year$music)),
+  rev(levels(periodical_year$participants_cat)),
+  rev(levels(periodical_year$women)), rev(levels(periodical_year$jews)),
+  rev(levels(periodical_year$nonrussians)), rev(levels(periodical_year$prev_samizdat)),
+  rev(levels(periodical_year$leningrad)), rev(levels(periodical_year$moscow)),
+  rev(levels(periodical_year$multicity))
+)
+color_palettes <- rep('Blues',13)
+
+# Loop through group variables to fit models and generate plots
+plots <- list()
+for (i in seq_along(group_vars)) {
+  if(i %in% c("participants_cat","women","jews","nonrussians","prev_samizdat")){ # for the curve of number of participants, don't use inputted values
+    hazarddata <- fit_survival_model(group_vars[i],periodical_year[!is.na(end) & !is.na(participants)])
+  }else{
+    hazarddata <- fit_survival_model(group_vars[i],periodical_year[!is.na(end)])
+  }
+  plots[[i]] <- generate_plot(hazarddata, group_levels_list[[i]], color_palettes[i],
+                              xlabel = ifelse(i %in% 9:13, 'Years', ''),
+                              ylabel = ifelse(i %in% c(1,6,11), 'Survival probability', ''))
+}
+
+# Visualize
+tiff(filename = "figures/Fig4.tiff", width = 30, height = 20, units = "cm", 
+     compression = "lzw", bg = "white", res = 1000)
+ggarrange(plotlist = plots, labels = LETTERS[1:length(plots)],nrow=3,ncol=5)
+dev.off()
+
+################################################################################
+
+# Remove unnecessary objects
+rm(list=setdiff(ls(), c("periodicals_details","periodicals","periodical_year",
+                        "cities","journal_participants","repression",
+                        "participants","journal_graph")))
+
+# Save image
+save.image('data/data5_samizdat_periodicals.RData')
+
+################################################################################
