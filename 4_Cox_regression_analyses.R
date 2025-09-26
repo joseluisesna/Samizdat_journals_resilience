@@ -71,6 +71,14 @@ periodical_year <- periodical_year %>%
     latejournals = if_else(start %in% 1980:1986, 1, 0)
   )
 
+# This is only for visualization purposes
+periodicals <- periodicals %>%
+  mutate(
+    earlyjournals = if_else(start %in% 1956:1968, 1, 0),
+    midjournals = if_else(start %in% 1969:1979, 1, 0),
+    latejournals = if_else(start %in% 1980:1986, 1, 0)
+  )
+
 # Numeric covariates (participants/editors): standardized based on person-level dataset
 periodicals <- periodicals %>%
   # logged and standardized
@@ -126,19 +134,19 @@ periodical_year[!is.na(city),table(region,useNA = 'always')]
 
 # UNI AND BIVARIATE DESCRIPTIVES ----
 
-# Univariate descriptive
-datasummary_skim(periodical_year[,.(onset_eha,cessation,
-                                    cohort,repression,repression_log,
-                                    leningrad,moscow,multicity,
-                                    politics,minorities,religion,music,
-                                    editors,editors_log,
-                                    women,jews,nonrussians,prev_samizdat)])
+# 1) JOURNAL-LEVEL (N = 304)
+datasummary_skim(periodicals[,.(yearsactive,
+                                cohort,
+                                leningrad,moscow,multicity,
+                                politics,minorities,religion,music,
+                                editors,editors_log,
+                                women,jews,nonrussians,prev_samizdat)])
 
 # Bivariate descriptive
 p1 <- ggcorrmat(
-  data = periodical_year %>% 
-    dplyr::select(closing,
-                  earlyjournals,latejournals,repression_log,
+  data = periodicals %>% 
+    dplyr::select(yearsactive,
+                  earlyjournals,latejournals,
                   leningrad,moscow,multicity,
                   politics,minorities,religion,music,
                   editors_log,
@@ -152,22 +160,69 @@ p1 <- ggcorrmat(
 )
 
 # Add labels
-lbs <- c('Cessation',
-         'Created in 1956-1968','Created in 1980-1986','Number of convictions (ln)',
+lbs <- c('Years of activity',
+         'Created in 1956-1968','Created in 1980-1986',
          'Leningrad','Moscow','Several locations',
          'Rights/Politics','Minorities','Religion/Philosophy','Music',
          'Number of editors (ln)', 'Women editors','Jewish editors','Other minority editors',
          'Previous samizdat participant')
 
-# Visualization
-tiff(filename="figures/Fig6.tiff",
-     width=20, height=20,units="cm", 
-     compression="lzw",bg="white",res=1000)
-p1 + theme(legend.position = c(0.15,0.75),
+# Customization
+p1 <- p1 + theme(legend.position = c(0.15,0.75),
            axis.text.y = element_text(size = 10),
            axis.text.x = element_text(size = 10)) +
   scale_x_discrete(labels = lbs[-1]) +
   scale_y_discrete(labels = lbs[-length(lbs)])
+
+# 2) JOURNAL-YEAR LEVEL (N = 1024)
+# Univariate descriptive
+datasummary_skim(periodical_year[,.(onset_eha,cessation,
+                                    cohort,repression,repression_log,
+                                    leningrad,moscow,multicity,
+                                    politics,minorities,religion,music,
+                                    editors,editors_log,
+                                    women,jews,nonrussians,prev_samizdat)])
+
+# Bivariate descriptive
+p2 <- ggcorrmat(
+  data = periodical_year %>% 
+    dplyr::select(closing,
+                  earlyjournals,latejournals,
+                  leningrad,moscow,multicity,
+                  politics,minorities,religion,music,
+                  editors_log,
+                  women,jews,nonrussians,prev_samizdat,
+                  repression_log) %>%
+    mutate(across(everything(), as.numeric)) %>%
+    as.data.table(.),
+  type='parametric',
+  matrix.type = "lower",
+  colors = c("red","white","royalblue"),
+  ggtheme = theme_paper
+)
+
+# Add labels
+lbs <- c('Journal discontinuation',
+         'Created in 1956-1968','Created in 1980-1986',
+         'Leningrad','Moscow','Several locations',
+         'Rights/Politics','Minorities','Religion/Philosophy','Music',
+         'Number of editors (ln)', 'Women editors','Jewish editors','Other minority editors',
+         'Previous samizdat participant',
+         'Number of convictions (ln)')
+
+# Customization
+p2 <- p2 + theme(legend.position = c(0.15,0.75),
+                 axis.text.y = element_text(size = 10),
+                 axis.text.x = element_text(size = 10)) +
+  scale_x_discrete(labels = lbs[-1]) +
+  scale_y_discrete(labels = lbs[-length(lbs)])
+
+# Visualization
+tiff(filename="figures/Fig6.tiff",
+     width=38, height=19,units="cm", 
+     compression="lzw",bg="white",res=1000)
+ggarrange(p1,p2,ncol = 2,
+          labels=LETTERS[1:2])
 dev.off()
 
 # Do we have enough cases per variable (adequate sample size)?
