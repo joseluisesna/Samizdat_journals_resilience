@@ -74,6 +74,8 @@ periodical_year <- periodical_year %>%
 # This is only for visualization purposes
 periodicals <- periodicals %>%
   mutate(
+    yearsactive_sqrt := datawizard::standardize(sqrt(yearsactive)), # the square root (there are zeroes in this variable)
+    yearsactive_log := datawizard::standardize(log(yearsactive + 1)),
     earlyjournals = if_else(start %in% 1956:1968, 1, 0),
     midjournals = if_else(start %in% 1969:1979, 1, 0),
     latejournals = if_else(start %in% 1980:1986, 1, 0)
@@ -135,7 +137,7 @@ periodical_year[!is.na(city),table(region,useNA = 'always')]
 # UNI AND BIVARIATE DESCRIPTIVES ----
 
 # 1) JOURNAL-LEVEL (N = 304)
-datasummary_skim(periodicals[,.(yearsactive,
+datasummary_skim(periodicals[,.(yearsactive,yearsactive_sqrt,yearsactive_log,
                                 cohort,
                                 leningrad,moscow,multicity,
                                 politics,minorities,religion,music,
@@ -145,8 +147,8 @@ datasummary_skim(periodicals[,.(yearsactive,
 # Bivariate descriptive
 p1 <- ggcorrmat(
   data = periodicals %>% 
-    dplyr::select(yearsactive,
-                  earlyjournals,latejournals,
+    dplyr::select(yearsactive_log,
+                  earlyjournals,midjournals,latejournals,
                   leningrad,moscow,multicity,
                   politics,minorities,religion,music,
                   editors_log,
@@ -160,8 +162,8 @@ p1 <- ggcorrmat(
 )
 
 # Add labels
-lbs <- c('Years of activity',
-         'Created in 1956-1968','Created in 1980-1986',
+lbs <- c('Years of activity (ln)',
+         'Created in 1956-1968','Created in 1969-1979','Created in 1980-1986',
          'Leningrad','Moscow','Several locations',
          'Rights/Politics','Minorities','Religion/Philosophy','Music',
          'Number of editors (ln)', 'Women editors','Jewish editors','Other minority editors',
@@ -187,7 +189,7 @@ datasummary_skim(periodical_year[,.(onset_eha,cessation,
 p2 <- ggcorrmat(
   data = periodical_year %>% 
     dplyr::select(closing,
-                  earlyjournals,latejournals,
+                  earlyjournals,midjournals,latejournals,
                   leningrad,moscow,multicity,
                   politics,minorities,religion,music,
                   editors_log,
@@ -203,7 +205,7 @@ p2 <- ggcorrmat(
 
 # Add labels
 lbs <- c('Journal discontinuation',
-         'Created in 1956-1968','Created in 1980-1986',
+         'Created in 1956-1968','Created in 1969-1979','Created in 1980-1986',
          'Leningrad','Moscow','Several locations',
          'Rights/Politics','Minorities','Religion/Philosophy','Music',
          'Number of editors (ln)', 'Women editors','Jewish editors','Other minority editors',
@@ -219,7 +221,7 @@ p2 <- p2 + theme(legend.position = c(0.15,0.75),
 
 # Visualization
 tiff(filename="figures/Fig6.tiff",
-     width=38, height=19,units="cm", 
+     width=40, height=20,units="cm", 
      compression="lzw",bg="white",res=1000)
 ggarrange(p1,p2,ncol = 2,
           labels=LETTERS[1:2])
