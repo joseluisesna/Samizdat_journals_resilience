@@ -171,8 +171,8 @@ lbs <- c('Years of activity (ln)',
 
 # Customization
 p1 <- p1 + theme(legend.position = c(0.15,0.75),
-           axis.text.y = element_text(size = 10),
-           axis.text.x = element_text(size = 10)) +
+                 axis.text.y = element_text(size = 10),
+                 axis.text.x = element_text(size = 10)) +
   scale_x_discrete(labels = lbs[-1]) +
   scale_y_discrete(labels = lbs[-length(lbs)])
 
@@ -265,39 +265,39 @@ composition_vars <- c("women", "jews", "nonrussians","prev_samizdat","prev_samiz
 models <- list(
   cox1 = coxme(
     build_cox_formula(time_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox2 = coxme(
     build_cox_formula(time_vars, repression_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),  
   cox3 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox4 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox5 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
                       'splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox6 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
                       'editors_cat',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox7 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
                       'splines::ns(editors_log,df=2)', composition_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox8 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
                       'editors_cat', composition_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron')
 )
 
@@ -338,7 +338,7 @@ create_time_interaction_plot <- function(data = fit_ident, raw = raw, ref_lines 
 model <- coxme(
   build_cox_formula(time_vars[-2], repression_vars, location_vars, subject_vars,
                     'splines::ns(editors_log,df=2)', composition_vars,
-                    '(1|id)','(1|region)'),
+                    '(1|id)','(1|last)'),
   data = periodical_year,ties = 'efron')
 
 ph_ident <- cox.zph(model, transform = "identity")[1] # behaviour across time      
@@ -361,7 +361,7 @@ time_int[[1]] <- create_time_interaction_plot(fit_ident,raw,ref_lines,
 model <- coxme(
   build_cox_formula(time_vars, repression_vars[1], location_vars, subject_vars,
                     'splines::ns(editors_log,df=2)', composition_vars,
-                    '(1|id)','(1|region)'),
+                    '(1|id)','(1|last)'),
   data = periodical_year,ties = 'efron')
 
 ph_ident <- cox.zph(model, transform = "identity")[4] # behaviour across time      
@@ -383,7 +383,7 @@ time_int[[2]] <- create_time_interaction_plot(fit_ident,raw,ref_lines,
 model <- coxme(
   build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
                     'splines::ns(editors_log,df=2)', composition_vars[-5],
-                    '(1|id)','(1|region)'),
+                    '(1|id)','(1|last)'),
   data = periodical_year,ties = 'efron')
 
 ph_ident <- cox.zph(model, transform = "identity")[17] # behaviour across time      
@@ -422,34 +422,34 @@ models <- list(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
                       'splines::ns(editors_log,df=2)', composition_vars,
                       'politics:splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
                       'editors_cat', composition_vars,
                       'politics:editors_cat',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   # Sample split
   cox3 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
                       'splines::ns(editors_log,df=2)', composition_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Else'],ties = 'efron'),
   cox4 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
                       'editors_cat', composition_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Else'],ties = 'efron'),
   cox5 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
                       'splines::ns(editors_log,df=2)', composition_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Rights/Politics'],ties = 'efron'),
   cox6 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
                       'editors_cat', composition_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Rights/Politics'],ties = 'efron')
 )
 
@@ -467,7 +467,7 @@ for (i in (transform)) { print(cox.zph(models$cox2, transform = i)) }
 for (i in (transform)) { print(cox.zph(models$cox4, transform = i)) }
 for (i in (transform)) { print(cox.zph(models$cox6, transform = i)) }
 # Multi-collinearity
-check_collinearity(models$cox2) # moderate correlation
+check_collinearity(models$cox2) # low correlation
 check_collinearity(models$cox4) # low correlation
 check_collinearity(models$cox6) # low correlation
 
@@ -479,22 +479,22 @@ models <- list(
   cox1 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars[3], subject_vars,
                       'splines::ns(editors_log,df=2)', composition_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[str_detect(city,'Leningrad')],ties = 'efron'),
   cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars[3], subject_vars,
                       'editors_cat', composition_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[str_detect(city,'Leningrad')],ties = 'efron'),
   cox3 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars[3], subject_vars,
                       'splines::ns(editors_log,df=2)', composition_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[str_detect(city,'Moscow')],ties = 'efron'),
   cox4 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars[3], subject_vars,
                       'editors_cat', composition_vars,
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[str_detect(city,'Moscow')],ties = 'efron')
 )
 
@@ -524,14 +524,14 @@ models <- list(
                       'splines::ns(editors_log,df=2)', composition_vars,
                       'leningrad:splines::ns(editors_log,df=2)',
                       'moscow:splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Else'],ties = 'efron'),
   cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
                       'editors_cat', composition_vars,
                       'leningrad:editors_cat',
                       'moscow:editors_cat',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Else'],ties = 'efron'),
   # Rights/Politics journals
   cox3 = coxme(
@@ -539,14 +539,14 @@ models <- list(
                       'splines::ns(editors_log,df=2)', composition_vars,
                       'leningrad:splines::ns(editors_log,df=2)',
                       'moscow:splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Rights/Politics'],ties = 'efron'),
   cox4 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
                       'editors_cat', composition_vars,
                       'leningrad:editors_cat',
                       'moscow:editors_cat',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Rights/Politics'],ties = 'efron')
 )
 
@@ -564,8 +564,8 @@ lapply(models,performance)
 for (i in (transform)) { print(cox.zph(models$cox2, transform = i)) }
 for (i in (transform)) { print(cox.zph(models$cox4, transform = i)) }
 # Multi-collinearity
-check_collinearity(models$cox2) # high correlation
-check_collinearity(models$cox4) # moderate correlation
+check_collinearity(models$cox2) # moderate correlation
+check_collinearity(models$cox4) # high correlation
 
 ################################################################################
 
@@ -574,7 +574,7 @@ check_collinearity(models$cox4) # moderate correlation
 # Function to fit models with varying predictors
 fit_stan_surv <- function(..., data) {
   stan_surv(
-    formula = build_cox_formula(..., '(1|id)', '(1|region)'),
+    formula = build_cox_formula(..., '(1|id)','(1|last)'),
     basehaz = "ms", # use a spline for the hazards
     cores = parallel::detectCores(),
     chains = 8,
@@ -806,39 +806,39 @@ models <- list(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
                       'splines::ns(editors_log,df=2)', composition_vars,
                       'politics:splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
                       'editors_cat', composition_vars,
                       'politics:editors_cat',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   # Non-political journals (Interaction editors x location)
   cox3 = coxme(
     build_cox_formula(time_vars, repression_vars, 'geogr', location_vars[3], subject_vars[c(2,3,4)],
                       'splines::ns(editors_log,df=2)', composition_vars,
                       'geogr:splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Else'],ties = 'efron'),
   cox4 = coxme(
     build_cox_formula(time_vars, repression_vars, 'geogr', location_vars[3], subject_vars[c(2,3,4)],
                       'editors_cat', composition_vars,
                       'geogr:editors_cat',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Else'],ties = 'efron'),
   # Rights/Politics journals (interaction editors x location)
   cox5 = coxme(
     build_cox_formula(time_vars, repression_vars, 'geogr', location_vars[3], subject_vars[c(2,3)],
                       'splines::ns(editors_log,df=2)', composition_vars,
                       'geogr:splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Rights/Politics'],ties = 'efron'),
   cox6 = coxme(
     build_cox_formula(time_vars, repression_vars, 'geogr', location_vars[3], subject_vars[c(2,3)],
                       'editors_cat', composition_vars,
                       'geogr:editors_cat',
-                      '(1|id)','(1|region)'),
+                      '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Rights/Politics'],ties = 'efron')
 )
 
@@ -848,7 +848,6 @@ sjPlot::tab_model(models,show.se=TRUE,show.ci=FALSE,digits=2,
                               rep('No Rights/Politics',2),
                               rep('Rights/Politics',2)))
 
-# Function to visualize marginal effects
 # Function to visualize marginal effects
 create_editor_plot <- function(data, model) {
   # Prepare data
