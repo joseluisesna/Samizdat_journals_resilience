@@ -311,10 +311,10 @@ lapply(models,performance)
 # Model assumptions
 # Proportionality  
 transform <- c("identity", "km", "rank")
-for (i in (transform)) { print(cox.zph(models$cox6, transform = i)) }
+for (i in (transform)) { print(cox.zph(models$cox8, transform = i)) }
 # Multi-collinearity
-check_collinearity(models$cox6) # low correlation
-check_model(models$cox6,residual_type = 'normal')
+check_collinearity(models$cox8) # low correlation
+check_model(models$cox8,residual_type = 'normal')
 
 ################################################################################
 

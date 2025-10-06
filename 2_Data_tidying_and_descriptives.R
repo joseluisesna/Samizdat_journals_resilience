@@ -141,6 +141,45 @@ periodical_subject %>%
 
 ################################################################################
 
+# CONVICTIONS PER YEAR ---- 
+
+# Repression data
+repression_plot <- pivot_longer(repression, -year, 
+                                names_to = 'article', values_to = 'count')
+repression_plot$article <- factor(repression_plot$article, 
+                                  labels = c('Article 190','Article 70'))
+
+tiff(filename = "figures/Fig0.tiff", width = 20, height = 12, units = "cm", 
+     compression = "lzw", bg = "white", res = 1000)
+ggplot(data = repression_plot) +
+  geom_vline(xintercept = c(1968,1979,1986),linetype='dashed',color='red3') +  
+  annotate(
+    "text", x = 1968 - .5, y = 1250,  # Adjusted x-position
+    label = "Prague Spring",
+    hjust = 0.5,  # Right-justify
+    vjust = 0.5, # Center vertically
+    srt = 90, size = 3, color = "red3", family = "serif") +
+  annotate(
+    "text", x = 1979 - .5, y = 1250,
+    label = "Crackdown on unofficial intellectuals",
+    hjust = 0.5, srt = 90, size = 3, color = "red3", family = "serif") +
+  annotate(
+    "text", x = 1986 - .5, y = 1250,
+    label = '"Glasnot" and "Perestroika"',
+    hjust = 0.5, srt = 90, size = 3, color = "red3", family = "serif" ) +
+  geom_area(aes(x = year, y = count, fill = article), color = 'grey15', alpha = .5) +
+  geom_text(data = repression_plot %>% 
+              group_by(year) %>% 
+              summarise(count = sum(count, na.rm = TRUE)),
+            aes(x = year, y = count + 75, label = count), 
+            srt = 45, size=3, family = "serif") +  
+  scale_fill_manual(values = brewer.pal(5,"Greys")[c(5,3)]) +
+  labs(x='Calendar time',y='Count',fill=NULL) +
+  theme(legend.position = c(0.825,0.8))
+dev.off()
+
+################################################################################
+
 # MAP ---- 
 
 worldmap <- as.data.table(map_data('world')) # Soviet Union's map
@@ -235,6 +274,9 @@ length(participants[,unique(Participant)])
 # Participants who were not editors: 16
 length(participants[,unique(Participant)]) - length(participants[editor == 1,unique(Participant)])
 participants[editor == 0,table(Role)] # otherwise, compiler, distributor, etc.
+
+# How many periodicals have editors-in-chief
+participants[str_detect(Role,'chief'),unique(id)] # 11
 
 # Number of editors/participant per journal
 editors <- participants %>% 
@@ -874,26 +916,6 @@ p2 <- ggplot(data=plotdata,
 p3 <- ggplot(data=periodical_year_whole,aes(x=end,
                                             fill=factor(closing,levels=0:1,labels=c('Not closing','Closing')))) +
   geom_histogram(binwidth = 1,color='black') +
-  geom_vline(xintercept = c(1968,1979,1986,1990),linetype='dashed',color='red3') +  
-  ylim(c(0,150)) +
-  annotate(
-    "text", x = 1968 - 1.5, y = 150,  # Adjusted x-position
-    label = "Prague Spring",
-    hjust = 1,  # Right-justify
-    vjust = 0.5, # Center vertically
-    srt = 90, size = 3, color = "red3", family = "serif") +
-  annotate(
-    "text", x = 1979 - 1.5, y = 150,
-    label = "Crackdown on unofficial intellectuals",
-    hjust = 1, srt = 90, size = 3, color = "red3", family = "serif") +
-  annotate(
-    "text", x = 1986 - 1.5, y = 150,
-    label = "Glasnot",
-    hjust = 1, srt = 90, size = 3, color = "red3", family = "serif" ) +
-  annotate(
-    "text", x = 1990 - 1.5, y = 150,
-    label = "Law on Print",
-    hjust = 1, srt = 90, size = 3, color = "red3", family = "serif") +
   scale_fill_manual(values = brewer.pal(3,"Greys")[c(1,3)]) +
   labs(x='Calendar time',y='Active periodicals',fill=NULL) +
   theme(legend.position = c(0.8,0.6))
