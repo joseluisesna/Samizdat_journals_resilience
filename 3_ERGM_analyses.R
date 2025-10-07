@@ -232,11 +232,14 @@ summary(as.formula(formula2))
 m2 <- ergm(formula = as.formula(formula2),
            constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
 summary(m2)
+# In the following, we eliminate node-level geographic indicator, which create multi-collinearity issues
 
 # MODEL 3 (Temporal factors: launch year and (log) difference in launch years)
-formula3 <- paste(formula2, "+ 
-                 (nodecov('start') : nodefactor('can_tie')) +
-                 (edgecov(log_year_diff) : nodefactor('can_tie'))")
+formula3 <- "journal_ntw ~ edges + 
+             (nodemix('geogr', levels2 = geogr_mtx) : nodefactor('can_tie')) +
+             (nodecov('start') : nodefactor('can_tie')) +
+             (edgecov(log_year_diff) : nodefactor('can_tie'))"
+                 
 summary(as.formula(formula3))
 
 m3 <- ergm(formula = as.formula(formula3),
@@ -431,8 +434,11 @@ for(i in seq_along(tab_models)){
   tab_models[[i]] <- coefficients(summary(tab_models[[i]])) # get coefficients
   # Customize results
   tab_models[[i]] <- as.data.table(tab_models[[i]])
-  if(i <= 6){
+  if(i <= 2){
     tab_models[[i]][,effect := coeff_names[1:nrow(tab_models[[i]])]] # add names
+  }else if(i %in% 3:6){
+    tab_models[[i]][,effect := coeff_names[c(1,5:(nrow(tab_models[[i]])+3))]] # add names
+  
   }else if(i == 7){
     tab_models[[i]][,effect := coeff_names[c(1,8:10,12:13,16,19:20)]]
   }else if(i == 8){
@@ -474,10 +480,13 @@ for(i in seq_along(tab_vif)){
   tab_vif[[i]] <- data.table(t(round(tab_vif[[i]],2)))
   tab_vif[[i]][,model := paste('Model',i,sep=' ')] # Add model
   
-  if(i <= 6){
+  if(i <= 2){
     tab_vif[[i]][,effect := coeff_names[2:(nrow(tab_vif[[i]])+1)]] # add names
   }
-  else if(i == 7){
+  else if(i %in% 3:6){
+    tab_vif[[i]][,effect := coeff_names[5:(nrow(tab_vif[[i]])+4)]] 
+    
+  }else if(i == 7){
     tab_vif[[i]][,effect := coeff_names[c(8:10,12:13,16,19:20)]]
   }else if(i == 8){
     tab_vif[[i]][,effect := c(coeff_names[c(8:13,16)],'Isolates (degree = 0)',coeff_names[c(19:20)])]
