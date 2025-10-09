@@ -28,6 +28,10 @@ all(V(journal_graph)$name == periodicals$id) # Can we match?
 
 # Location is already added
 V(journal_graph)$geogr 
+# Due to overlaps, let's have binary indicators
+V(journal_graph)$leningrad <- periodicals[,!is.na(leningrad) & leningrad == "Leningrad"]
+V(journal_graph)$moscow <- periodicals[,!is.na(moscow) & moscow == "Moscow"]
+V(journal_graph)$unknown <- periodicals[,is.na(city)]
 
 # Add number of all participants (not only editors)
 N_node <- participants %>% 
@@ -198,8 +202,13 @@ control_ergm <- control.ergm(
 
 # MODELS ----
 
-# MODEL 1 (Edges and geography as nodefactor)
-formula1 <- "journal_ntw ~ edges + (nodefactor('geogr') : nodefactor('can_tie'))" # remember only journals with participants can have ties
+# MODEL 1 (Edges and geography)
+formula1 <- "journal_ntw ~ edges + 
+             (nodefactor('leningrad') : nodefactor('can_tie')) +
+             (nodefactor('moscow') : nodefactor('can_tie')) +
+             (nodefactor('unknown') : nodefactor('can_tie')) +
+             (nodematch('leningrad', levels = 'TRUE') : nodefactor('can_tie')) +
+             (nodematch('moscow', levels = 'TRUE') : nodefactor('can_tie'))" # remember only journals with participants can have ties
 summary(as.formula(formula1))
 
 m1 <- ergm(formula = as.formula(formula1),
@@ -217,37 +226,32 @@ which(degree_limits == 0)
 sim_table[which(degree_limits == 0)]
 all(unlist(sim_table[which(degree_limits == 0)]) == 0) # this worked perfectly
 
-# MODEL 2 (Propinquity based on space) 
-# Within Moscow and Leningrad, and ties across categories
-levels(factor(journal_ntw %v% "geogr")) 
-geogr_mtx <- matrix(c(T,F,F,F, # Within periphery
-                      F,T,F,F, # Within Leningrad
-                      F,F,T,F, # within Moscow
-                      F,F,F,F), nrow=4, byrow=TRUE) 
-
-formula2 <- paste(formula1, "+ 
-                  (nodemix('geogr', levels2 = geogr_mtx) : nodefactor('can_tie'))")
+# MODEL 2 (Temporal factors: launch year and (log) difference in launch years)
+formula2 <- "journal_ntw ~ edges +  
+             (nodecov('start') : nodefactor('can_tie')) +
+             (edgecov(log_year_diff) : nodefactor('can_tie'))"
 summary(as.formula(formula2))
 
 m2 <- ergm(formula = as.formula(formula2),
            constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
 summary(m2)
-# In the following, we eliminate node-level geographic indicator, which create multi-collinearity issues
 
-# MODEL 3 (Temporal factors: launch year and (log) difference in launch years)
-formula3 <- "journal_ntw ~ edges + 
-             (nodemix('geogr', levels2 = geogr_mtx) : nodefactor('can_tie')) +
-             (nodecov('start') : nodefactor('can_tie')) +
-             (edgecov(log_year_diff) : nodefactor('can_tie'))"
-                 
+# MODEL 3 (Subjects)
+formula3 <- "journal_ntw ~ edges +  
+                 (nodefactor('pols') : nodefactor('can_tie')) +
+                 (nodefactor('mino') : nodefactor('can_tie')) +
+                 (nodefactor('reli') : nodefactor('can_tie')) +
+                 (nodefactor('music') : nodefactor('can_tie'))"
 summary(as.formula(formula3))
 
 m3 <- ergm(formula = as.formula(formula3),
            constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
 summary(m3)
 
-# MODEL 4 (Subjects)
-formula4 <- paste(formula3, "+ 
+# MODEL 4 (All three dimensions together)
+formula4 <- paste(formula1, "+ 
+                 (nodecov('start') : nodefactor('can_tie')) +
+                 (edgecov(log_year_diff) : nodefactor('can_tie')) +
                  (nodefactor('pols') : nodefactor('can_tie')) +
                  (nodefactor('mino') : nodefactor('can_tie')) +
                  (nodefactor('reli') : nodefactor('can_tie')) +
@@ -258,31 +262,21 @@ m4 <- ergm(formula = as.formula(formula4),
            constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
 summary(m4)
 
-# MODEL 5 (Interactions politics x location)
-# Networks to capture interactions between subject and location
-in_lening <- matrix(c(F,F,F,F, # Within periphery
-                      F,T,F,F, # Within Leningrad
-                      F,F,F,F, # within Moscow
-                      F,F,F,F), nrow=4, byrow=TRUE) 
-in_moscow <- matrix(c(F,F,F,F, # Within periphery
-                      F,F,F,F, # Within Leningrad
-                      F,F,T,F, # within Moscow
-                      F,F,F,F), nrow=4, byrow=TRUE) 
-
+# MODEL 5 (Homophily on Right/Politics)
 formula5 <- paste(formula4, "+ 
-                 F(~(nodefactor('pols') : nodefactor('can_tie')), ~nodemix('geogr', levels2 = in_lening)) +
-                 F(~(nodefactor('pols') : nodefactor('can_tie')), ~nodemix('geogr', levels2 = in_moscow))")
+                 (nodematch('pols', levels = 'Yes') : nodefactor('can_tie'))")
 summary(as.formula(formula5))
 
 m5 <- ergm(formula = as.formula(formula5),
            constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
 summary(m5)
 
-# MODEL 6 (Homophily)
+# MODEL 6 (Interactions Right/Politics homophily x location)
 formula6 <- paste(formula5, "+ 
-                 (nodematch('pols', levels = 'Yes') : nodefactor('can_tie')) +
-                 F(~(nodematch('pols', level='Yes') : nodefactor('can_tie')), ~nodemix('geogr', levels2 = in_lening)) +
-                 F(~(nodematch('pols', level='Yes') : nodefactor('can_tie')), ~nodemix('geogr', levels2 = in_moscow))")
+                 F(~(nodefactor('pols') : nodefactor('can_tie')), ~nodematch('leningrad', levels = 'TRUE')) +
+                 F(~(nodefactor('pols') : nodefactor('can_tie')), ~nodematch('moscow', levels = 'TRUE')) +
+                 F(~(nodematch('pols', level='Yes') : nodefactor('can_tie')), ~nodematch('leningrad', levels = 'TRUE')) +
+                 F(~(nodematch('pols', level='Yes') : nodefactor('can_tie')), ~nodematch('moscow', levels = 'TRUE'))")
 summary(as.formula(formula6))
 
 m6 <- ergm(formula = as.formula(formula6),
@@ -294,8 +288,9 @@ mcmc.diagnostics(m6)
 par(mfrow=c(2,2))
 plot(gof(m6)) 
 
-# MODEL 7 (Structural properties)
-formula7 <- paste(formula6, "+ 
+# MODEL 7 (Structural properties) - I took off the interaction terms as they created VIFs > 20
+formula7 <- paste(formula5, "+ 
+          degree(d=0) +
           gwdegree(decay=log(2),fixed=TRUE) +
           gwesp(decay = log(2), fixed = TRUE)")
 summary(as.formula(formula7))
@@ -417,15 +412,14 @@ tab_models <- models[c(1:6,8:9)]
 
 coeff_names <- c('Edges',
                  'Leningrad x Can tie','Moscow x Can tie','Unknown location x Can tie',
-                 'Within Elsewhere x Can tie','Within Leningrad x Can tie','Within Moscow x Can tie',
+                 'Within Leningrad x Can tie','Within Moscow x Can tie',
                  'Launch year x Can tie','Difference in launch years (ln) x Can tie',
                  'Rights/Politics x Can tie','Minorities x Can tie',
                  'Religion/Philosophy x Can tie','Music x Can tie',
-                 'Rights/Politics x Within Leningrad x Can tie',
-                 'Rights/Politics x Within Moscow x Can tie',
                  'Between Rights/Politics journals x Can tie',
                  'Between Rights/Politics journals x Within Leningrad x Can tie',
                  'Between Rights/Politics journals x Within Moscow x Can tie',
+                 'Isolates (degree = 0)',
                  'Geometrically weighted degree (decay = ln(2))',
                  'Geometrically weighted edgewise shared partners (decay = ln(2))')
 coeff_names
@@ -434,15 +428,16 @@ for(i in seq_along(tab_models)){
   tab_models[[i]] <- coefficients(summary(tab_models[[i]])) # get coefficients
   # Customize results
   tab_models[[i]] <- as.data.table(tab_models[[i]])
-  if(i <= 2){
+  if(i %in% c(1,4:6)){
     tab_models[[i]][,effect := coeff_names[1:nrow(tab_models[[i]])]] # add names
-  }else if(i %in% 3:6){
-    tab_models[[i]][,effect := coeff_names[c(1,5:(nrow(tab_models[[i]])+3))]] # add names
-  
+  }else if(i == 2){
+    tab_models[[i]][,effect := coeff_names[c(1,7:8)]]
+  }else if(i == 3){
+    tab_models[[i]][,effect := coeff_names[c(1,9:12)]]
   }else if(i == 7){
-    tab_models[[i]][,effect := coeff_names[c(1,8:10,12:13,16,19:20)]]
+    tab_models[[i]][,effect := coeff_names[c(1,7:8,9,11,12,13,17:18)]]
   }else if(i == 8){
-    tab_models[[i]][,effect := c(coeff_names[c(1,8:13,16)],'Isolates (degree = 0)',coeff_names[c(19:20)])]
+    tab_models[[i]][,effect := coeff_names[c(1,7:8,9:12,13,16:18)]]
   }
   tab_models[[i]] <- tab_models[[i]][,c(6,1,2,5)] # estimate, SE, and p-val
   # Round values and add stars
@@ -480,16 +475,16 @@ for(i in seq_along(tab_vif)){
   tab_vif[[i]] <- data.table(t(round(tab_vif[[i]],2)))
   tab_vif[[i]][,model := paste('Model',i,sep=' ')] # Add model
   
-  if(i <= 2){
+  if(i %in% c(1,4:6)){
     tab_vif[[i]][,effect := coeff_names[2:(nrow(tab_vif[[i]])+1)]] # add names
-  }
-  else if(i %in% 3:6){
-    tab_vif[[i]][,effect := coeff_names[5:(nrow(tab_vif[[i]])+4)]] 
-    
+  }else if(i == 2){
+    tab_vif[[i]][,effect := coeff_names[c(7:8)]] 
+  }else if(i == 3){
+    tab_vif[[i]][,effect := coeff_names[c(9:12)]] 
   }else if(i == 7){
-    tab_vif[[i]][,effect := coeff_names[c(8:10,12:13,16,19:20)]]
+    tab_vif[[i]][,effect := coeff_names[c(7:8,9,11,12,13,17:18)]]
   }else if(i == 8){
-    tab_vif[[i]][,effect := c(coeff_names[c(8:13,16)],'Isolates (degree = 0)',coeff_names[c(19:20)])]
+    tab_vif[[i]][,effect := c(coeff_names[c(7:8,9:12,13,16:18)])]
   }
   tab_vif[[i]] <- tab_vif[[i]][,c(3,1,2)] 
 }
