@@ -149,7 +149,7 @@ repression_plot <- pivot_longer(repression, -year,
 repression_plot$article <- factor(repression_plot$article, 
                                   labels = c('Article 190','Article 70'))
 
-tiff(filename = "figures/Fig0.tiff", width = 20, height = 12, units = "cm", 
+tiff(filename = "figures/Fig1.tiff", width = 20, height = 12, units = "cm", 
      compression = "lzw", bg = "white", res = 1000)
 ggplot(data = repression_plot) +
   geom_vline(xintercept = c(1968,1979,1986),linetype='dashed',color='red3') +  
@@ -203,7 +203,7 @@ static <- periodical_city %>%
 static <- as.data.table(static)
 
 # Visualization
-tiff(filename="figures/Fig1.tiff",
+tiff(filename="figures/Fig2.tiff",
      width=18, height=12,units="cm", 
      compression="lzw",bg="white",res=1000)
 ggplot() + 
@@ -249,8 +249,8 @@ periodicals[,politics := ifelse(str_detect(subject,politics),1,0)]
 periodicals[,politics := factor(politics, levels = c(0,1), labels = c('Else','Rights/Politics'))]
 periodicals[,minorities := ifelse(str_detect(subject,minorities),1,0)]
 periodicals[,minorities := factor(minorities, levels = c(0,1), labels = c('Else','Minorities'))]
-periodicals[,religion := ifelse(str_detect(subject,'Religion'),1,0)]
-periodicals[,religion := factor(religion, levels = c(0,1), labels = c('Else','Religion'))]
+periodicals[,religion := ifelse(str_detect(subject,'Religion/Philosophy'),1,0)]
+periodicals[,religion := factor(religion, levels = c(0,1), labels = c('Else','Religion/Philosophy'))]
 periodicals[,music := ifelse(str_detect(subject,'Music'),1,0)]
 periodicals[,music := factor(music, levels = c(0,1), labels = c('Else','Music'))]
 
@@ -451,81 +451,57 @@ V(bip.graph)$coverage <- c(rep(NA,nrow(journal_participants)),
                                  ifelse(is.na(periodicals$end),'',gsub("^\\d{2}", "", as.character(periodicals$end))),
                                  sep='-')) # only last two digits
 
-tiff(filename="figures/Fig2.tiff",
-     width=30, height=15,units="cm", 
+tiff(filename="figures/Fig3.tiff",
+     width=24, height=18,units="cm", 
      compression="lzw",bg="white",res=1000)
 
 # Three plots in three colums
-par(mfrow=c(1,3))
+par(family = "serif", mfrow=c(1,2))
 
 set.seed(0708) # set layout pattern
 lyout1 <- layout_with_fr(bip.graph)
 
-# Colors for locations
-cls <- brewer.pal(4,"Reds")[c(4,3,2)]
-
-plot(bip.graph,
-     #vertex.label = V(bip.graph)$start, 
-     vertex.label = NA,
-     #vertex.label.cex = 0.65,
-     #vertex.label.color = ifelse(V(bip.graph)$locs == 'Moscow','white','black'),     
-     vertex.size = ifelse(V(bip.graph)$type == 'Journal',5,3), 
-     vertex.shape = ifelse(V(bip.graph)$type == 'Journal','square','circle'),
-     vertex.color = ifelse(V(bip.graph)$type == 'Participant','cornsilk2', # participants
-                           ifelse(V(bip.graph)$locs == 'Moscow',cls[1],
-                                  ifelse(V(bip.graph)$locs == 'Leningrad',cls[2],cls[3]))),
-     vertex.frame.color='grey60',edge.color='grey75',
-     edge.width = 1.5,
-     layout = lyout1,
-     main = "First location \n(journal)")
-# Add legend
-legend("bottom", legend = c('Moscow-based journal','Leningrad-based journal','Journal (somewhere else)',
-                            'Journal (unknown location)','Journal participant'),
-       bty='n',col='grey60',
-       pch=c(rep(22,4),21), pt.bg=c(cls,'white','cornsilk2'),ncol=2)
-
 # Colours for gender
-cls2 <- c('navyblue','salmon')
+cls1 <- c('dodgerblue','brown3')
+# Colours for ethnic background
+cls2 <- c('firebrick2','deepskyblue','gold2','darkorchid','limegreen','#B15928')
 
-# All USSR
+# By geneder
 plot(bip.graph,
      vertex.label = NA,
      vertex.size = ifelse(V(bip.graph)$type == 'Journal',3,4), 
      vertex.shape = ifelse(V(bip.graph)$type == 'Journal','square','circle'),
      vertex.color = ifelse(V(bip.graph)$type == 'Journal','cornsilk2',
-                           ifelse(V(bip.graph)$gender == 'm',cls2[1],cls2[2])),
-     vertex.frame.color='grey60',edge.color='grey75',
+                           ifelse(V(bip.graph)$gender == 'm',cls1[1],cls1[2])),
+     vertex.frame.color='grey25',edge.color='grey25',
      edge.width = 1.5,
      layout = lyout1,
-     main = "Gender \n(participant)")
+     main = "Gender")
 # Add legend
 legend("bottom", legend = c('Journal','Man','Woman','Unknown gender'),
-       bty='n',col='grey60',
-       pch=c(22,rep(21,3)), pt.bg=c('cornsilk2',cls2,'white'),ncol=2)
+       bty='n',col='grey25',
+       pch=c(22,rep(21,3)), pt.bg=c('cornsilk2',cls1,'white'),ncol=2)
 
-# Colours for ethnic background
-cls3 <- c('firebrick2','deepskyblue','gold2','darkorchid','limegreen','#B15928')
-
-# All USSR
+# By ethnic/national background
 plot(bip.graph,
      vertex.label = NA,
      vertex.size = ifelse(V(bip.graph)$type == 'Journal',3,4), 
      vertex.shape = ifelse(V(bip.graph)$type == 'Journal','square','circle'),
      vertex.color = ifelse(V(bip.graph)$type == 'Journal','cornsilk2',
-                           ifelse(V(bip.graph)$ethn == 'Russian',cls3[1],
-                                  ifelse(V(bip.graph)$ethn == 'Jewish',cls3[2],
-                                         ifelse(V(bip.graph)$ethn == 'Ukrainian/Belarussian',cls3[3],
-                                                ifelse(V(bip.graph)$ethn == 'Polish',cls3[4],
-                                                       ifelse(V(bip.graph)$ethn == 'Baltic',cls3[5],cls3[6])))))),
-     vertex.frame.color='grey60',edge.color='grey75',
+                           ifelse(V(bip.graph)$ethn == 'Russian',cls2[1],
+                                  ifelse(V(bip.graph)$ethn == 'Jewish',cls2[2],
+                                         ifelse(V(bip.graph)$ethn == 'Ukrainian/Belarussian',cls2[3],
+                                                ifelse(V(bip.graph)$ethn == 'Polish',cls2[4],
+                                                       ifelse(V(bip.graph)$ethn == 'Baltic',cls2[5],cls2[6])))))),
+     vertex.frame.color='grey25',edge.color='grey25',
      edge.width = 1.5,
      layout = lyout1,
-     main = "Ethnic/national background \n(participant)")
+     main = "Ethnic/national background")
 # Add legend
 legend("bottom", legend = c('Journal','Russian','Jewish','Ukrainian/Belarussian',
                             'Polish','Baltic','Others','Unknown ethnicity'),       
-       bty='n',col='grey60',
-       pch=c(22,rep(21,7)), pt.bg=c('cornsilk2',cls3,'white'),ncol=2)
+       bty='n',col='grey25',
+       pch=c(22,rep(21,7)), pt.bg=c('cornsilk2',cls2,'white'),ncol=2)
 
 dev.off()
 
@@ -597,20 +573,20 @@ plot(bip.graph_leningrad,
      vertex.size = 4, 
      vertex.shape = ifelse(V(bip.graph_leningrad)$type == 'Journal','square','circle'),
      vertex.color = ifelse(V(bip.graph_leningrad)$type == 'Journal','cornsilk2',
-                           ifelse(V(bip.graph_leningrad)$ethn == 'Russian',cls3[1],
-                                  ifelse(V(bip.graph_leningrad)$ethn == 'Jewish',cls3[2],
-                                         ifelse(V(bip.graph_leningrad)$ethn == 'Ukrainian/Belarussian',cls3[3],
-                                                ifelse(V(bip.graph_leningrad)$ethn == 'Polish',cls3[4],
-                                                       ifelse(V(bip.graph_leningrad)$ethn == 'Baltic',cls3[5],cls3[6])))))),  
-     vertex.frame.color='grey60',edge.color='grey75',
+                           ifelse(V(bip.graph_leningrad)$ethn == 'Russian',cls2[1],
+                                  ifelse(V(bip.graph_leningrad)$ethn == 'Jewish',cls2[2],
+                                         ifelse(V(bip.graph_leningrad)$ethn == 'Ukrainian/Belarussian',cls2[3],
+                                                ifelse(V(bip.graph_leningrad)$ethn == 'Polish',cls2[4],
+                                                       ifelse(V(bip.graph_leningrad)$ethn == 'Baltic',cls2[5],cls2[6])))))),  
+     vertex.frame.color='grey25',edge.color='grey25',
      edge.width = 1.5,
      layout = lyout2,
      main = "Leningrad")
 # Add legend
 legend("bottom", legend = c('Journal','Russian','Jewish','Ukrainian/Belarussian',
                             'Polish','Baltic','Others'),
-       bty='n',col='grey60',
-       pch=c(22,rep(21,6)), pt.bg=c('cornsilk2',cls3),ncol=2)
+       bty='n',col='grey25',
+       pch=c(22,rep(21,6)), pt.bg=c('cornsilk2',cls2),ncol=2)
 
 # Moscow 
 moscow_jour <- periodicals[str_detect(city,'Moscow')]$id
@@ -629,20 +605,20 @@ plot(bip.graph_moscow,
      vertex.size = 4, 
      vertex.shape = ifelse(V(bip.graph_moscow)$type == 'Journal','square','circle'),
      vertex.color = ifelse(V(bip.graph_moscow)$type == 'Journal','cornsilk2',
-                           ifelse(V(bip.graph_moscow)$ethn == 'Russian',cls3[1],
-                                  ifelse(V(bip.graph_moscow)$ethn == 'Jewish',cls3[2],
-                                         ifelse(V(bip.graph_moscow)$ethn == 'Ukrainian/Belarussian',cls3[3],
-                                                ifelse(V(bip.graph_moscow)$ethn == 'Polish',cls3[4],
-                                                       ifelse(V(bip.graph_moscow)$ethn == 'Baltic',cls3[5],cls3[6])))))),     
-     vertex.frame.color='grey60',edge.color='grey75',
+                           ifelse(V(bip.graph_moscow)$ethn == 'Russian',cls2[1],
+                                  ifelse(V(bip.graph_moscow)$ethn == 'Jewish',cls2[2],
+                                         ifelse(V(bip.graph_moscow)$ethn == 'Ukrainian/Belarussian',cls2[3],
+                                                ifelse(V(bip.graph_moscow)$ethn == 'Polish',cls2[4],
+                                                       ifelse(V(bip.graph_moscow)$ethn == 'Baltic',cls2[5],cls2[6])))))),     
+     vertex.frame.color='grey25',edge.color='grey25',
      edge.width = 1.5,
      layout = lyout3,
      main = "Moscow")
 # Add legend
 legend("bottom", legend = c('Journal','Russian','Jewish','Ukrainian/Belarussian',
                             'Polish','Baltic','Others','Unknown ethnicity'),
-       bty='n',col='grey60',
-       pch=c(22,rep(21,7)), pt.bg=c('cornsilk2',cls3,'white'),ncol=2)
+       bty='n',col='grey25',
+       pch=c(22,rep(21,7)), pt.bg=c('cornsilk2',cls2,'white'),ncol=2)
 
 ################################################################################
 
@@ -943,7 +919,7 @@ p6 <- ggplot(data=hazarddata,aes(time,estimate)) +
 left <- ggarrange(p1,p2,p3,labels=LETTERS[1:3],nrow=3,ncol=1)
 right <- ggarrange(p4,p5,p6,labels=LETTERS[4:6],nrow=3,ncol=1)
 
-tiff(filename = "figures/Fig3.tiff", width=24, height=26, units = "cm", 
+tiff(filename = "figures/Fig4.tiff", width=24, height=26, units = "cm", 
      compression = "lzw", bg = "white", res = 1000)
 ggarrange(left,right,ncol=2)
 dev.off()
@@ -987,14 +963,14 @@ generate_plot <- function(hazarddata, group_levels, color_palette, xlabel = "", 
 # Variables of interest
 group_vars <- c("cohort",
                 "politics","minorities","religion","music",
-                "participants_cat", "women","jews","nonrussians", "prev_samizdat",
+                "editors_cat", "women","jews","nonrussians", "prev_samizdat",
                 "leningrad","moscow","multicity")
 
 group_levels_list <- list(
   rev(levels(periodical_year$cohort)),
   rev(levels(periodical_year$politics)), rev(levels(periodical_year$minorities)),
   rev(levels(periodical_year$religion)), rev(levels(periodical_year$music)),
-  rev(levels(periodical_year$participants_cat)),
+  rev(levels(periodical_year$editors_cat)),
   rev(levels(periodical_year$women)), rev(levels(periodical_year$jews)),
   rev(levels(periodical_year$nonrussians)), rev(levels(periodical_year$prev_samizdat)),
   rev(levels(periodical_year$leningrad)), rev(levels(periodical_year$moscow)),
@@ -1005,7 +981,7 @@ color_palettes <- rep('Blues',13)
 # Loop through group variables to fit models and generate plots
 plots <- list()
 for (i in seq_along(group_vars)) {
-  if(i %in% c("participants_cat","women","jews","nonrussians","prev_samizdat")){ # for the curve of number of participants, don't use inputted values
+  if(i %in% c("editors_cat","women","jews","nonrussians","prev_samizdat")){ # for the curve of number of participants, don't use inputted values
     hazarddata <- fit_survival_model(group_vars[i],periodical_year[!is.na(end) & !is.na(participants)])
   }else{
     hazarddata <- fit_survival_model(group_vars[i],periodical_year[!is.na(end)])
@@ -1016,7 +992,7 @@ for (i in seq_along(group_vars)) {
 }
 
 # Visualize
-tiff(filename = "figures/Fig4.tiff", width = 30, height = 20, units = "cm", 
+tiff(filename = "figures/Fig5.tiff", width = 30, height = 20, units = "cm", 
      compression = "lzw", bg = "white", res = 1000)
 ggarrange(plotlist = plots, labels = LETTERS[1:length(plots)],nrow=3,ncol=5)
 dev.off()
