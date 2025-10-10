@@ -203,10 +203,6 @@ control_ergm <- control.ergm(
 # MODELS ----
 
 # FORMULA 0 (STRUCTURAL EFFECTS ONLY)
-formula0 <- "journal_ntw ~ edges + 
-             gwdegree(decay=log(2),fixed=TRUE) +
-             gwesp(decay = log(2), fixed = TRUE) +
-             degree(d=0)"
 formula0 <- "journal_ntw ~ edges"
 summary(as.formula(formula0))
 
@@ -284,12 +280,11 @@ mcmc.diagnostics(m5)
 par(mfrow=c(2,2))
 plot(gof(m5), normalize.reachability = TRUE) 
 
-# MODEL 6 (Interactions Right/Politics homophily x location)
+# MODEL 6 (Structural efffects)
 formula6 <- paste(formula5, "+ 
-                 F(~(nodefactor('pols') : nodefactor('can_tie')), ~nodematch('leningrad', levels = 'TRUE')) +
-                 F(~(nodefactor('pols') : nodefactor('can_tie')), ~nodematch('moscow', levels = 'TRUE')) +
-                 F(~(nodematch('pols', level='Yes') : nodefactor('can_tie')), ~nodematch('leningrad', levels = 'TRUE')) +
-                 F(~(nodematch('pols', level='Yes') : nodefactor('can_tie')), ~nodematch('moscow', levels = 'TRUE'))")
+             gwdegree(decay=log(2),fixed=TRUE) +
+             gwesp(decay = log(2), fixed = TRUE) +
+             twopath")
 summary(as.formula(formula6))
 
 m6 <- ergm(formula = as.formula(formula6),
@@ -304,6 +299,13 @@ plot(gof(m6), normalize.reachability = TRUE)
 ################################################################################
 
 # SEPARATE MODELS FOR LENINGRAD AND MOSCOW ----
+
+# If we wanted to use interaction terms, but these models would cause high VIFs
+#formula6 <- paste(formula6, "+ 
+#                 F(~(nodefactor('pols') : nodefactor('can_tie')), ~nodematch('leningrad', levels = 'TRUE')) +
+#                 F(~(nodefactor('pols') : nodefactor('can_tie')), ~nodematch('moscow', levels = 'TRUE')) +
+#                 F(~(nodematch('pols', level='Yes') : nodefactor('can_tie')), ~nodematch('leningrad', levels = 'TRUE')) +
+#                 F(~(nodematch('pols', level='Yes') : nodefactor('can_tie')), ~nodematch('moscow', levels = 'TRUE'))")
 
 # LENINGRAD
 ntw1_log_year_diff <- log_year_diff[periodicals[,!is.na(city) & str_detect(city,'Leningrad')],
