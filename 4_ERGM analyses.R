@@ -7,6 +7,7 @@
 
 # R PACKAGES REQUIRED
 library(data.table);library(tidyverse);library(dplyr) # for data wrangling
+library(geosphere) # for geographic distances
 library(igraph);library(intergraph) # for network descriptives and transformation
 library(statnet) # for network analyses
 library(ergMargins) # to check for multicollinearity
@@ -26,6 +27,7 @@ load('data/data5_samizdat_periodicals.RData')
 print(journal_graph)
 all(V(journal_graph)$name == periodicals$id) # Can we match?
 
+# GEOGRAPHY DATA
 # Location is already added
 V(journal_graph)$geogr 
 # Due to overlaps, let's have binary indicators
@@ -33,6 +35,37 @@ V(journal_graph)$leningrad <- periodicals[,!is.na(leningrad) & leningrad == "Len
 V(journal_graph)$moscow <- periodicals[,!is.na(moscow) & moscow == "Moscow"]
 V(journal_graph)$unknown <- periodicals[,is.na(city)]
 
+# Other alternative measures or space can be distances and whehter or not in the same city
+# Distances between first cities
+periodicals$main_city
+# Remember same places do not have a city... but we can use the capitals
+periodicals[main_city == "s.l. (Lithuania)", main_city := "Vilnius"]
+periodicals[main_city == "s.l. (Ukraine)", main_city := "Kiev"]
+periodicals$main_city
+# Add the geo-locations of those cities
+periodicals <- left_join(periodicals,cities[,.(city,long,lat)],
+                         by=c('main_city' = 'city'))
+# Calculate distances 
+dist_matrix <- distm(periodicals[, c("long", "lat")], 
+                     fun = distHaversine) / 1000 # for Earth curvature
+
+# Some journals still lack geographic data
+any(is.na(dist_matrix))
+median(dist_matrix[!is.na(dist_matrix)]) # let's input the median distance
+dist_matrix[is.na(dist_matrix)] <- median(dist_matrix[!is.na(dist_matrix)])
+
+# The distribution is right-skewed
+hist(dist_matrix)
+log_dist_matrix <- log(dist_matrix + 1)
+hist(log_dist_matrix)
+
+# Given the two-modality, we can also in the same vs. another city
+same_city <- outer(periodicals$main_city,periodicals$main_city,FUN = '==')
+# Let's consider missing as FALSE
+same_city[is.na(same_city)] <- FALSE
+diag(same_city) <- TRUE # Diagonal is always true
+
+# NUMBER OF PARTICIPANTS
 # Add number of all participants (not only editors)
 N_node <- participants %>% 
   filter(!is.na(Participant)) %>% # remove journals with no participants
@@ -43,12 +76,14 @@ periodicals <- left_join(periodicals,N_node,by=c("id" = "journal_id"))
 # Remember that journals with unknown participants cannot form ties!!! 
 V(journal_graph)$can_tie <- ifelse(!is.na(periodicals$node_size),'Yes','No')
 
+# TOPICS COVERED
 # Add subject addressed
 V(journal_graph)$pols <- ifelse(periodicals$politics == 'Rights/Politics','Yes','No') 
 V(journal_graph)$mino <- ifelse(periodicals$minorities == 'Minorities','Yes','No') 
 V(journal_graph)$reli <- ifelse(periodicals$religion == 'Religion/Philosophy','Yes','No') 
 V(journal_graph)$music <- ifelse(periodicals$music == 'Music','Yes','No') 
 
+# TIME VARIABLES
 # Add year of creation and differences in years (log transformed)
 hist(periodicals$start,breaks = 30)
 V(journal_graph)$start <- scale(periodicals$start, center = TRUE, scale = TRUE)
@@ -179,6 +214,60 @@ dev.off()
 
 ################################################################################
 
+# NETWORK DESCRIPTIVES
+
+# The whole networks plus the two sub-networks for Moscow and Leningrad
+three_ntws <- list(journal_ntw, ntw1, ntw2)
+
+descp <- sapply(three_ntws,
+                function(x) {
+                  output <- summary(x ~ edges +
+                                      nodematch('pols', diff = TRUE) +  
+                                      nodematch('mino', diff = TRUE) +  
+                                      nodematch('reli', diff = TRUE) + 
+                                      nodematch('music', diff = TRUE) +          
+                                      degree(d=0))
+                  return(output)
+                }
+)
+
+descp <- rbind(sapply(three_ntws,network.size), # network size
+               sapply(three_ntws,gden), # density
+               sapply(three_ntws,gtrans, measure = "weak"), # transitivity
+               sapply(three_ntws,function(x){sum(x %v% 'pols' == 'Yes')}), # number of politics journals
+               sapply(three_ntws,function(x){sum(x %v% 'mino' == 'Yes')}),
+               sapply(three_ntws,function(x){sum(x %v% 'reli' == 'Yes')}),
+               sapply(three_ntws,function(x){sum(x %v% 'music' == 'Yes')}),
+               descp)
+descp
+
+# This is to calculate the amount of ties involving each theme
+for(i in c(9,11,13,15)){
+  descp[i,] <- descp[8,] - descp[i,] # edges minus ...
+}
+
+# Add number of ties within the same city
+sum(as.matrix(journal_ntw) * same_city)/2 # 104 of the 135
+
+row.names(descp) <- c('Nodes',
+                      'Density',
+                      'Transitivity',
+                      'Right/Politics journals',
+                      'Minorities journals',
+                      'Religion/Philosophy journals',
+                      'Music journals',
+                      'Edges',
+                      'Ties involving a Right/Politics journal','Ties between Right/Politics journals',
+                      'Ties involving a Minorities journal','Ties between Minorities journals',
+                      'Ties involving a Religion/Philosophy journal','Ties between Religion/Philosophy journals',
+                      'Ties involving a Music journal','Ties between Music journals',
+                      'Isolates')
+round(descp,3)
+
+write.csv(descp,'figures/ergm.descriptives.csv')
+
+################################################################################
+
 # EXPONENTIAL RANDOM GRAPH MODELS ----
 
 # Setting constraints to the sampling space
@@ -202,36 +291,43 @@ control_ergm <- control.ergm(
 
 # MODELS ----
 
-# FORMULA 0 (STRUCTURAL EFFECTS ONLY)
+# MODEL 0 (Intercept only)
 formula0 <- "journal_ntw ~ edges"
 summary(as.formula(formula0))
 
-# MODEL 1 (Geography)
+m0 <- ergm(formula = as.formula(formula0),
+           constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
+summary(m0)
+
+# Baseline model
+value <- m0$coefficients[1]
+1 / (1 + exp(-value)) # probability of an existing tie
+
+# Let's find out if the sample constraint worked as sought
+sim_networks <- simulate(m0, nsim = 100) # extract 100 simulated networks
+# Get the degrees of nodes and put the info into a table (each column is a simulation)
+sim_table <- data.table(do.call(cbind,lapply(sim_networks,degree)))
+sim_table
+# Which journals were constrained to degree zero?
+which(degree_limits == 0)
+# These values need to be all zeroes
+sim_table[which(degree_limits == 0)]
+all(unlist(sim_table[which(degree_limits == 0)]) == 0) # this worked perfectly
+
+# MODELS 1-2 (Geographic and temporal propinquity)
 formula1 <- paste(formula0, "+
-             (nodefactor('leningrad') : nodefactor('can_tie')) +
-             (nodefactor('moscow') : nodefactor('can_tie')) +
-             (nodefactor('unknown') : nodefactor('can_tie')) +
-             (nodematch('leningrad', levels = 'TRUE') : nodefactor('can_tie')) +
-             (nodematch('moscow', levels = 'TRUE') : nodefactor('can_tie'))") # remember only journals with participants can have ties
+             (edgecov(log_dist_matrix) : nodefactor('can_tie')) +
+             (nodecov('start') : nodefactor('can_tie')) +
+             (edgecov(log_year_diff) : nodefactor('can_tie'))") 
 summary(as.formula(formula1))
 
 m1 <- ergm(formula = as.formula(formula1),
            constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
 summary(m1)
 
-# Let's find out if the sample constraint worked as sought
-sim_networks <- simulate(m1, nsim = 100) # extract 100 simulated networks
-# Get the degrees of nodes and put the info into a table (each column is a simulation)
-sim_table <- data.table(do.call(cbind,lapply(sim_networks,degree)))
-sim_table
-# Which journalls were constrained to degree zero?
-which(degree_limits == 0)
-# These values need to be all zeroes
-sim_table[which(degree_limits == 0)]
-all(unlist(sim_table[which(degree_limits == 0)]) == 0) # this worked perfectly
-
-# MODEL 2 (Temporal factors: launch year and (log) difference in launch years)
+# Alternatively, we can use log of the distances
 formula2 <- paste(formula0, "+  
+             (edgecov(same_city) : nodefactor('can_tie')) +  
              (nodecov('start') : nodefactor('can_tie')) +
              (edgecov(log_year_diff) : nodefactor('can_tie'))")
 summary(as.formula(formula2))
@@ -240,8 +336,8 @@ m2 <- ergm(formula = as.formula(formula2),
            constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
 summary(m2)
 
-# MODEL 3 (Subjects)
-formula3 <- paste(formula0, "+  
+# MODEL 3 (Topics covered)
+formula3 <- paste(formula1, "+  
                  (nodefactor('pols') : nodefactor('can_tie')) +
                  (nodefactor('mino') : nodefactor('can_tie')) +
                  (nodefactor('reli') : nodefactor('can_tie')) +
@@ -251,61 +347,71 @@ summary(as.formula(formula3))
 m3 <- ergm(formula = as.formula(formula3),
            constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
 summary(m3)
+vif.ergm(m3) # VIFs
 
-# MODEL 4 (All three dimensions together)
-formula4 <- paste(formula1, "+ 
-                 (nodecov('start') : nodefactor('can_tie')) +
-                 (edgecov(log_year_diff) : nodefactor('can_tie')) +
-                 (nodefactor('pols') : nodefactor('can_tie')) +
-                 (nodefactor('mino') : nodefactor('can_tie')) +
-                 (nodefactor('reli') : nodefactor('can_tie')) +
-                 (nodefactor('music') : nodefactor('can_tie'))")
-summary(as.formula(formula4))
+# MODEL 4 (Homophily on topics)
+formula4 <- paste(formula1, "+
+                 (nodematch('pols', diff = FALSE) : nodefactor('can_tie')) +
+                 (nodematch('reli', diff = FALSE) : nodefactor('can_tie')) + 
+                 (nodematch('music', diff = FALSE) : nodefactor('can_tie'))")
+summary(as.formula(formula4)) # <-- homophily among minorities excluded for high VIFs
 
 m4 <- ergm(formula = as.formula(formula4),
            constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
 summary(m4)
+vif.ergm(m4) # VIFs
 
-# MODEL 5 (Homophily on Right/Politics)
-formula5 <- paste(formula4, "+ 
-                 (nodematch('pols', levels = 'Yes') : nodefactor('can_tie'))")
-summary(as.formula(formula5))
+# How about homophily among minority journals??
+formula4.1 <- paste(formula1, "+
+                 (nodematch('pols', diff = FALSE) : nodefactor('can_tie')) +
+                 (nodematch('mino', levels = 'Yes') : nodefactor('can_tie')) + 
+                 (nodematch('reli', diff = FALSE) : nodefactor('can_tie')) + 
+                 (nodematch('music', diff = FALSE) : nodefactor('can_tie'))")
+summary(as.formula(formula4.1)) # <-- homophily among minorities excluded for high VIFs
+
+m4.1 <- ergm(formula = as.formula(formula4.1),
+             constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
+summary(m4.1)
+vif.ergm(m4.1) # VIFs
+
+# MODEL 5 (Activity differences by topic after accounting for homophily)
+formula5 <- paste(formula1, "+
+                 (nodefactor('pols') : nodefactor('can_tie')) +
+                 (nodefactor('mino') : nodefactor('can_tie')) +
+                 (nodefactor('reli') : nodefactor('can_tie')) +
+                 (nodematch('pols', level='Yes') : nodefactor('can_tie')) +
+                 (nodematch('reli', level='Yes') : nodefactor('can_tie')) +
+                 (nodematch('music', level='Yes') : nodefactor('can_tie'))")
+summary(as.formula(formula5))  # <-- music excluded excluded for high VIFs
 
 m5 <- ergm(formula = as.formula(formula5),
            constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
 summary(m5)
+vif.ergm(m5) # VIFs
 
 # MCMC diagnostics and Goodness of fit
 mcmc.diagnostics(m5)
 par(mfrow=c(2,2))
-plot(gof(m5), normalize.reachability = TRUE) 
+plot(gof(m5), normalize.reachability = TRUE) # we need endogenous effects!!
 
-# MODEL 6 (Structural efffects)
-formula6 <- paste(formula5, "+ 
-             gwdegree(decay=log(2),fixed=TRUE) +
-             gwesp(decay = log(2), fixed = TRUE) +
-             twopath")
-summary(as.formula(formula6))
+# MODEL 6 (Plus endogenous factors)
+formula6 <- paste(formula5, "+
+                 gwesp(decay = 0.2, fixed = TRUE)")
+summary(as.formula(formula6))  
 
 m6 <- ergm(formula = as.formula(formula6),
            constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
 summary(m6)
+vif.ergm(m6) # VIFs
 
 # MCMC diagnostics and Goodness of fit
 mcmc.diagnostics(m6)
 par(mfrow=c(2,2))
-plot(gof(m6), normalize.reachability = TRUE) 
+plot(gof(m6), normalize.reachability = TRUE) # we need endogenous effects!!
 
 ################################################################################
 
 # SEPARATE MODELS FOR LENINGRAD AND MOSCOW ----
-
-# If we wanted to use interaction terms, but these models would cause high VIFs
-#formula6 <- paste(formula6, "+ 
-#                 F(~(nodefactor('pols') : nodefactor('can_tie')), ~nodematch('leningrad', levels = 'TRUE')) +
-#                 F(~(nodefactor('pols') : nodefactor('can_tie')), ~nodematch('moscow', levels = 'TRUE')) +
-#                 F(~(nodematch('pols', level='Yes') : nodefactor('can_tie')), ~nodematch('leningrad', levels = 'TRUE')) +
-#                 F(~(nodematch('pols', level='Yes') : nodefactor('can_tie')), ~nodematch('moscow', levels = 'TRUE'))")
 
 # LENINGRAD
 ntw1_log_year_diff <- log_year_diff[periodicals[,!is.na(city) & str_detect(city,'Leningrad')],
@@ -316,30 +422,32 @@ maxdeg_leningrad <- network.size(ntw1) - 1 # maxdeg
 constraint_ergm_ntw1 <- ~ bd(maxout = degree_limits_leningrad)
 
 summary(ntw1 ~ edges + 
-          gwdegree(decay=log(2),fixed=TRUE) +
-          gwesp(decay = log(2), fixed = TRUE) +
-          degree(d=0) + 
           (nodecov('start') : nodefactor('can_tie')) +
           (edgecov(ntw1_log_year_diff) : nodefactor('can_tie')) +
           (nodefactor('pols') : nodefactor('can_tie')) +
-          (nodefactor('mino') : nodefactor('can_tie')) +
+          (nodefactor('mino') : nodefactor('can_tie')) + # zero cases of minority journals
           (nodefactor('reli') : nodefactor('can_tie')) +
           (nodefactor('music') : nodefactor('can_tie')) +
-          (nodematch('pols', levels = 'Yes') : nodefactor('can_tie')))
+          (nodematch('pols', levels = 'Yes') : nodefactor('can_tie')) +
+          (nodematch('reli', levels = 'Yes') : nodefactor('can_tie')) +
+          (nodematch('music', levels = 'Yes') : nodefactor('can_tie')) +
+          gwdsp(decay = 0.25, fixed = TRUE) + 
+          gwesp(decay = 0.1, fixed = TRUE))
 
 m7 <- ergm(ntw1 ~ edges + 
-             gwdegree(decay=log(2),fixed=TRUE) +
-             gwesp(decay = log(2), fixed = TRUE) +
-             #degree(d=0) + 
              (nodecov('start') : nodefactor('can_tie')) +
              (edgecov(ntw1_log_year_diff) : nodefactor('can_tie')) +
              (nodefactor('pols') : nodefactor('can_tie')) +
-             #(nodefactor('mino') : nodefactor('can_tie')) + # there were no minority journals in Leningrad
              (nodefactor('reli') : nodefactor('can_tie')) +
-             (nodefactor('music') : nodefactor('can_tie')) +
-             (nodematch('pols', levels = 'Yes') : nodefactor('can_tie')),
+             #(nodefactor('music') : nodefactor('can_tie')) + # needs exclusion, high VIFs
+             (nodematch('pols', level='Yes') : nodefactor('can_tie')) +
+             (nodematch('reli', level='Yes') : nodefactor('can_tie')) +
+             (nodematch('music', level='Yes') : nodefactor('can_tie')) +
+             gwdsp(decay = 0.25, fixed = TRUE) +
+             gwesp(decay = 0.1, fixed = TRUE),
            constraints = constraint_ergm_ntw1, control = control_ergm, verbose = TRUE)
 summary(m7)
+vif.ergm(m7) # VIFs
 
 # MCMC diagnostics and Goodness of fit
 mcmc.diagnostics(m7)
@@ -354,31 +462,35 @@ maxdeg_moscow <- network.size(ntw2) - 1 # maxdeg
 (degree_limits_moscow <- ifelse(ntw2 %v% "can_tie" == "Yes", maxdeg_moscow, 0))
 constraint_ergm_ntw2 <- ~ bd(maxout = degree_limits_moscow)
 
-summary(ntw2 ~ edges +  +
-          gwdegree(decay=log(2),fixed=TRUE) +
-          gwesp(decay = log(2), fixed = TRUE) +
-          degree(d=0) + 
+summary(ntw2 ~ edges +
           (nodecov('start') : nodefactor('can_tie')) +
           (edgecov(ntw2_log_year_diff) : nodefactor('can_tie')) +
           (nodefactor('pols') : nodefactor('can_tie')) +
           (nodefactor('mino') : nodefactor('can_tie')) +
           (nodefactor('reli') : nodefactor('can_tie')) +
           (nodefactor('music') : nodefactor('can_tie')) +
-          (nodematch('pols', levels = 'Yes') : nodefactor('can_tie')))
+          (nodematch('pols', levels = 'Yes') : nodefactor('can_tie')) +
+          (nodematch('reli', levels = 'Yes') : nodefactor('can_tie')) +  # zero cases
+          (nodematch('music', levels = 'Yes') : nodefactor('can_tie')) +          
+          gwdsp(decay = 0.25, fixed = TRUE) + 
+          gwesp(decay = 0.25, fixed = TRUE) +
+          gwdegree(decay= 0.25, fixed = TRUE))
 
 m8 <- ergm(ntw2 ~ edges +
-             gwdegree(decay=log(2),fixed=TRUE) +
-             gwesp(decay = log(2), fixed = TRUE) + 
-             degree(d=0) + 
              (nodecov('start') : nodefactor('can_tie')) +
              (edgecov(ntw2_log_year_diff) : nodefactor('can_tie')) +
              (nodefactor('pols') : nodefactor('can_tie')) +
              (nodefactor('mino') : nodefactor('can_tie')) +
              (nodefactor('reli') : nodefactor('can_tie')) +
-             (nodefactor('music') : nodefactor('can_tie')) +
-             (nodematch('pols', levels = 'Yes') : nodefactor('can_tie')),
+             #(nodefactor('music') : nodefactor('can_tie')) + # needs exclusion, high VIFs
+             (nodematch('pols', level='Yes') : nodefactor('can_tie')) +
+             (nodematch('music', level='Yes') : nodefactor('can_tie')) +
+             gwdsp(decay = 0.25, fixed = TRUE) + 
+             gwesp(decay= 0.25, fixed = TRUE) +
+             gwdegree(decay= 0.25, fixed = TRUE),
            constraints = constraint_ergm_ntw2, control = control_ergm, verbose = TRUE)
 summary(m8)
+vif.ergm(m8) # VIFs
 
 # MCMC diagnostics and Goodness of fit
 mcmc.diagnostics(m8)
@@ -388,7 +500,7 @@ plot(gof(m8), normalize.reachability = TRUE)
 ################################################################################
 
 # Save results
-models <- list(m1,m2,m3,m4,m5,m6,m7,m8)
+models <- list(m0,m1,m2,m3,m4,m5,m6,m7,m8)
 saveRDS(models, "erg_models.rds")
 
 ################################################################################
@@ -398,52 +510,50 @@ saveRDS(models, "erg_models.rds")
 tab_models <- models
 
 coeff_names <- c('Edges', # 1
-                 'Geometrically weighted degree (decay = ln(2))',
-                 'Geometrically weighted edgewise shared partners (decay = ln(2))',
-                 'Leningrad x Can tie', # 4
-                 'Moscow x Can tie',
-                 'Unknown location x Can tie',
-                 'Within Leningrad x Can tie',
-                 'Within Moscow x Can tie',
-                 'Launch year x Can tie', # 9
+                 'Distance in km (ln) x Can tie', # 2
+                 'Launch year x Can tie', # 3
                  'Difference in launch years (ln) x Can tie',
-                 'Rights/Politics x Can tie', # 11
+                 'Rights/Politics x Can tie', # 5
                  'Minorities x Can tie',
                  'Religion/Philosophy x Can tie',
                  'Music x Can tie',
-                 'Between Rights/Politics journals x Can tie', # 15
-                 'Rights/Politics journals x Within Leningrad x Can tie',
-                 'Rights/Politics journals x Within Moscow x Can tie',
-                 'Between Rights/Politics journals x Within Leningrad x Can tie',
-                 'Between Rights/Politics journals x Within Moscow x Can tie')
+                 'Rights/Politics homophily x Can tie', # 9
+                 'Religion/Philosophy homophily x Can tie',
+                 'Music homophily x Can tie',
+                 'Between Rights/Politics journals x Can tie', # 12
+                 'Between Religion/Philosophy journals x Can tie', 
+                 'Between Music journals x Can tie', 
+                 'Geometrically weighted dyadwise shared partners', # 15
+                 'Geometrically weighted edgewise shared partners',
+                 'Geometrically weighted degree')
+
+# Coefficient names per model
+coeff_names <- list(m0 = coeff_names[1],
+                    m1 = coeff_names[1:4],
+                    m2 = c(coeff_names[1],'Same city x Can tie',coeff_names[3:4]),
+                    m3 = coeff_names[1:8],
+                    m4 = coeff_names[c(1:4,9:11)],
+                    m5 = coeff_names[c(1:7,12:14)],
+                    m6 = coeff_names[c(1:7,12:14,16)],
+                    m7 = coeff_names[c(1,3:4,5,7,12:14,15:16)],
+                    m8 = coeff_names[c(1,3:4,5:7,12,14,15:17)])
 coeff_names
 
 for(i in seq_along(tab_models)){
   tab_models[[i]] <- coefficients(summary(tab_models[[i]])) # get coefficients
   # Customize results
   tab_models[[i]] <- as.data.table(tab_models[[i]])
-  if(i %in% c(1,4:6)){
-    tab_models[[i]][,effect := coeff_names[c(1,4:(nrow(tab_models[[i]])+2))]] # add names
-  }else if(i == 2){
-    tab_models[[i]][,effect := coeff_names[c(1,9:10)]]
-  }else if(i == 3){
-    tab_models[[i]][,effect := coeff_names[c(1,11:14)]]
-  }else if(i == 7){
-    tab_models[[i]][,effect := coeff_names[c(1:3,9:10,11,13:14,15)]]
-  }else if(i == 8){
-    tab_models[[i]][,effect := c(coeff_names[1:3],
-                                 'Isolates',
-                                 coeff_names[c(9:10,11:14,15)])]
-  }
+  tab_models[[i]][,effect := coeff_names[[i]]] # add coeff names
   tab_models[[i]] <- tab_models[[i]][,c(6,1,2,5)] # estimate, SE, and p-val
   # Round values and add stars
   tab_models[[i]][,`Estimate` := round(`Estimate`,2)]
   tab_models[[i]][,`Std. Error` := round(`Std. Error`,2)]
   tab_models[[i]][,sign := ifelse(`Pr(>|z|)` < 0.001,'***',
                                   ifelse(`Pr(>|z|)` < 0.01,'**',
-                                         ifelse(`Pr(>|z|)` < 0.05,'*','')))]
+                                         ifelse(`Pr(>|z|)` < 0.05,'*',
+                                                ifelse(`Pr(>|z|)` < 0.10,'✝',''))))]
   tab_models[[i]][,`Pr(>|z|)` := round(`Pr(>|z|)`,3)]
-  tab_models[[i]][,model := paste('Model',i,sep=' ')] # Add model
+  tab_models[[i]][,model := paste('Model',i-1,sep=' ')] # Add model
 }
 
 tab_models <- do.call(rbind,tab_models)
@@ -459,7 +569,15 @@ tab_models <- pivot_wider(
   as.data.table(.)
 tab_models
 
-write.csv(tab_models,'figures/ergm.resuls.csv')
+# Add AIC and BIC
+tab_models <- rbind(tab_models,
+                    t(c('AIC',round(unlist(lapply(models,AIC)),2))),
+                    t(c('BIC',round(unlist(lapply(models,BIC)),2))),
+                    use.names=FALSE)
+tab_models
+tab_models[-5,-c(3:4)] # remove unnecesary models and variable
+
+write.csv(tab_models[-5,-c(3:4)],'figures/ergm.resuls.csv')
 
 ################################################################################
 
@@ -470,34 +588,19 @@ tiff(filename="figures/Fig11.tiff",
      compression="lzw",bg="white",res=1000)
 par(family = "serif")
 layout(matrix(1:12, nrow = 3, ncol = 4, byrow = TRUE))
-plot(gof(models[[5]]), normalize.reachability = TRUE)
-plot(gof(models[[7]]), normalize.reachability = TRUE)
-plot(gof(models[[8]]), normalize.reachability = TRUE)
+for(i in 7:9){ plot(gof(models[[i]]), normalize.reachability = TRUE) }
 dev.off()
 
 ################################################################################
 
 # CHECK VIF FOR COLLINEARITY ----
 
-tab_vif <- lapply(models, vif.ergm) # apply function
+tab_vif <- lapply(models[-1], vif.ergm) # apply function
 
 for(i in seq_along(tab_vif)){
   tab_vif[[i]] <- data.table(t(round(tab_vif[[i]],2)))
   tab_vif[[i]][,model := paste('Model',i,sep=' ')] # Add model
-  
-  if(i %in% c(1,4:6)){
-    tab_vif[[i]][,effect := coeff_names[c(4:(nrow(tab_vif[[i]])+3))]] # add names
-  }else if(i == 2){
-    tab_vif[[i]][,effect := coeff_names[c(9:10)]] 
-  }else if(i == 3){
-    tab_vif[[i]][,effect := coeff_names[c(11:14)]] 
-  }else if(i == 7){
-    tab_vif[[i]][,effect := coeff_names[c(2:3,9:10,11,13:14,15)]]
-  }else if(i == 8){
-    tab_vif[[i]][,effect := c(coeff_names[2:3],
-                              'Isolates',
-                              coeff_names[c(9:10,11:14,15)])]
-  }
+  tab_vif[[i]][,effect := coeff_names[[i+1]][-1]] # add names
   tab_vif[[i]] <- tab_vif[[i]][,c(3,1,2)] 
 }
 
