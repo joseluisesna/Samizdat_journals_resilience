@@ -35,12 +35,12 @@ V(journal_graph)$leningrad <- periodicals[,!is.na(leningrad) & leningrad == "Len
 V(journal_graph)$moscow <- periodicals[,!is.na(moscow) & moscow == "Moscow"]
 V(journal_graph)$unknown <- periodicals[,is.na(city)]
 
-# Other alternative measures or space can be distances and whehter or not in the same city
+# Other alternative measures or space can be distances and whether or not in the same city
 # Distances between first cities
 periodicals$main_city
-# Remember same places do not have a city... but we can use the capitals
-periodicals[main_city == "s.l. (Lithuania)", main_city := "Vilnius"]
-periodicals[main_city == "s.l. (Ukraine)", main_city := "Kiev"]
+# Remember same places do not have a city... but we can use the centroids (alteranatively, the capitals)
+#periodicals[main_city == "s.l. (Lithuania)", main_city := "Vilnius"]
+#periodicals[main_city == "s.l. (Ukraine)", main_city := "Kiev"]
 periodicals$main_city
 # Add the geo-locations of those cities
 periodicals <- left_join(periodicals,cities[,.(city,long,lat)],
@@ -51,8 +51,9 @@ dist_matrix <- distm(periodicals[, c("long", "lat")],
 
 # Some journals still lack geographic data
 any(is.na(dist_matrix))
-median(dist_matrix[!is.na(dist_matrix)]) # let's input the median distance
-dist_matrix[is.na(dist_matrix)] <- median(dist_matrix[!is.na(dist_matrix)])
+all_distances <- dist_matrix[upper.tri(dist_matrix)] # this takes the upper triangle value (without the diagonal)
+median(all_distances, na.rm = TRUE) # 756.6 km
+dist_matrix[is.na(dist_matrix)] <- median(all_distances, na.rm = TRUE) # let's input the median distance
 
 # The distribution is right-skewed
 hist(dist_matrix)
