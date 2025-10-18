@@ -362,19 +362,6 @@ m4 <- ergm(formula = as.formula(formula4),
 summary(m4)
 vif.ergm(m4) # VIFs
 
-# How about homophily among minority journals??
-formula4.1 <- paste(formula1, "+
-                 (nodematch('pols', diff = FALSE) : nodefactor('can_tie')) +
-                 (nodematch('mino', levels = 'Yes') : nodefactor('can_tie')) + 
-                 (nodematch('reli', diff = FALSE) : nodefactor('can_tie')) + 
-                 (nodematch('music', diff = FALSE) : nodefactor('can_tie'))")
-summary(as.formula(formula4.1)) # <-- homophily among minorities excluded for high VIFs
-
-m4.1 <- ergm(formula = as.formula(formula4.1),
-             constraints = constraint_ergm, control = control_ergm, verbose = TRUE)
-summary(m4.1)
-vif.ergm(m4.1) # VIFs
-
 # MODEL 5 (Activity differences by topic after accounting for homophily)
 formula5 <- paste(formula1, "+
                  (nodefactor('pols') : nodefactor('can_tie')) +
