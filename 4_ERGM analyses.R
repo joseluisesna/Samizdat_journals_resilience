@@ -78,11 +78,10 @@ periodicals <- left_join(periodicals,N_node,by=c("id" = "journal_id"))
 V(journal_graph)$can_tie <- ifelse(!is.na(periodicals$node_size),'Yes','No')
 
 # TOPICS COVERED
-# Add subject addressed
-V(journal_graph)$pols <- ifelse(periodicals$politics == 'Rights/Politics','Yes','No') 
-V(journal_graph)$mino <- ifelse(periodicals$minorities == 'Minorities','Yes','No') 
-V(journal_graph)$reli <- ifelse(periodicals$religion == 'Religion/Philosophy','Yes','No') 
-V(journal_graph)$music <- ifelse(periodicals$music == 'Music','Yes','No') 
+V(journal_graph)$pols
+V(journal_graph)$mino
+V(journal_graph)$reli
+V(journal_graph)$music
 
 # TIME VARIABLES
 # Add year of creation and differences in years (log transformed)

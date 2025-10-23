@@ -450,6 +450,15 @@ V(bip_graph)$coverage <- c(rep(NA,nrow(journal_participants)),
                            paste(gsub("^\\d{2}", "", as.character(periodicals$start)),
                                  ifelse(is.na(periodicals$end),'',gsub("^\\d{2}", "", as.character(periodicals$end))),
                                  sep='-')) # only last two digits
+# Add subject addressed
+V(bip_graph)$pols <- c(rep(NA,nrow(journal_participants)), 
+                       ifelse(periodicals$politics == 'Rights/Politics','Yes','No'))
+V(bip_graph)$mino <- c(rep(NA,nrow(journal_participants)), 
+                       ifelse(periodicals$minorities == 'Minorities','Yes','No'))
+V(bip_graph)$reli <- c(rep(NA,nrow(journal_participants)), 
+                       ifelse(periodicals$religion == 'Religion/Philosophy','Yes','No'))
+V(bip_graph)$music <- c(rep(NA,nrow(journal_participants)), 
+                        ifelse(periodicals$music == 'Music','Yes','No'))
 
 tiff(filename="figures/Fig3.tiff",
      width=24, height=18,units="cm", 
@@ -647,6 +656,10 @@ V(journal_graph)$coverage <- paste(gsub("^\\d{2}", "", as.character(periodicals$
                                    ifelse(is.na(periodicals$end),'',gsub("^\\d{2}", "", as.character(periodicals$end))),
                                    sep='-')
 V(journal_graph)$size <- diag(mtx2) # size (number of participants)
+V(journal_graph)$pols <- ifelse(periodicals$politics == 'Rights/Politics','Yes','No') 
+V(journal_graph)$mino <- ifelse(periodicals$minorities == 'Minorities','Yes','No') 
+V(journal_graph)$reli <- ifelse(periodicals$religion == 'Religion/Philosophy','Yes','No') 
+V(journal_graph)$music <- ifelse(periodicals$music == 'Music','Yes','No') 
 journal_graph
 
 # Only Leningrad's and Moscow's journal-to-journals projections 
