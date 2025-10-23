@@ -423,15 +423,15 @@ mtx <- (mtx > 0) * 1  # Convert to binary
 stopifnot(participants[!is.na(Participant), .N] == sum(mtx))
 
 # Create bipartite network
-bip.graph <- graph_from_biadjacency_matrix(mtx,directed = FALSE)
+bip_graph <- graph_from_biadjacency_matrix(mtx,directed = FALSE)
 # Define types
-V(bip.graph)$type <- ifelse(V(bip.graph)$type == TRUE,'Journal','Participant')
+V(bip_graph)$type <- ifelse(V(bip_graph)$type == TRUE,'Journal','Participant')
 
 # Visualize bipartite network
 
 # Check the data matches (for coloring)
-V(bip.graph)$name
-all(V(bip.graph)$name == c(participants[!is.na(Participant) & !duplicated(Participant)]$Participant,periodicals$id))
+V(bip_graph)$name
+all(V(bip_graph)$name == c(participants[!is.na(Participant) & !duplicated(Participant)]$Participant,periodicals$id))
 
 # Add location, gender, ethnicity, launch year, and years of activity
 # This a variable capturing the main location (remember there is overlap)
@@ -439,14 +439,14 @@ periodicals[,main_city := str_split(city, "\\|", simplify = TRUE)[,1]]
 periodicals[,geogr := ifelse(main_city == 'Leningrad','Leningrad',
                              ifelse(main_city == 'Moscow','Moscow','Elsewhere'))]
 periodicals[,table(geogr)]
-V(bip.graph)$locs <- c(rep(NA,nrow(journal_participants)),periodicals$geogr)
-V(bip.graph)$gender <- c(participants[!is.na(Participant) & !duplicated(Participant)]$gender,
+V(bip_graph)$locs <- c(rep(NA,nrow(journal_participants)),periodicals$geogr)
+V(bip_graph)$gender <- c(participants[!is.na(Participant) & !duplicated(Participant)]$gender,
                          rep(NA,nrow(periodicals)))
-V(bip.graph)$ethn <- c(as.character(participants[!is.na(Participant) & !duplicated(Participant)]$ethnicity2),
+V(bip_graph)$ethn <- c(as.character(participants[!is.na(Participant) & !duplicated(Participant)]$ethnicity2),
                        rep(NA,nrow(periodicals)))
-V(bip.graph)$start <- c(rep(NA,nrow(journal_participants)),
+V(bip_graph)$start <- c(rep(NA,nrow(journal_participants)),
                         gsub("^\\d{2}", "", as.character(periodicals$start)))
-V(bip.graph)$coverage <- c(rep(NA,nrow(journal_participants)),
+V(bip_graph)$coverage <- c(rep(NA,nrow(journal_participants)),
                            paste(gsub("^\\d{2}", "", as.character(periodicals$start)),
                                  ifelse(is.na(periodicals$end),'',gsub("^\\d{2}", "", as.character(periodicals$end))),
                                  sep='-')) # only last two digits
@@ -459,7 +459,7 @@ tiff(filename="figures/Fig3.tiff",
 par(family = "serif", mfrow=c(1,2))
 
 set.seed(0708) # set layout pattern
-lyout1 <- layout_with_fr(bip.graph)
+lyout1 <- layout_with_fr(bip_graph)
 
 # Colours for gender
 cls1 <- c('dodgerblue','brown3')
@@ -467,12 +467,12 @@ cls1 <- c('dodgerblue','brown3')
 cls2 <- c('firebrick2','deepskyblue','gold2','darkorchid','limegreen','#B15928')
 
 # By geneder
-plot(bip.graph,
+plot(bip_graph,
      vertex.label = NA,
-     vertex.size = ifelse(V(bip.graph)$type == 'Journal',3,4), 
-     vertex.shape = ifelse(V(bip.graph)$type == 'Journal','square','circle'),
-     vertex.color = ifelse(V(bip.graph)$type == 'Journal','cornsilk2',
-                           ifelse(V(bip.graph)$gender == 'm',cls1[1],cls1[2])),
+     vertex.size = ifelse(V(bip_graph)$type == 'Journal',3,4), 
+     vertex.shape = ifelse(V(bip_graph)$type == 'Journal','square','circle'),
+     vertex.color = ifelse(V(bip_graph)$type == 'Journal','cornsilk2',
+                           ifelse(V(bip_graph)$gender == 'm',cls1[1],cls1[2])),
      vertex.frame.color='grey25',edge.color='grey25',
      edge.width = 1.5,
      layout = lyout1,
@@ -483,16 +483,16 @@ legend("bottom", legend = c('Journal','Man','Woman','Unknown gender'),
        pch=c(22,rep(21,3)), pt.bg=c('cornsilk2',cls1,'white'),ncol=2)
 
 # By ethnic/national background
-plot(bip.graph,
+plot(bip_graph,
      vertex.label = NA,
-     vertex.size = ifelse(V(bip.graph)$type == 'Journal',3,4), 
-     vertex.shape = ifelse(V(bip.graph)$type == 'Journal','square','circle'),
-     vertex.color = ifelse(V(bip.graph)$type == 'Journal','cornsilk2',
-                           ifelse(V(bip.graph)$ethn == 'Russian',cls2[1],
-                                  ifelse(V(bip.graph)$ethn == 'Jewish',cls2[2],
-                                         ifelse(V(bip.graph)$ethn == 'Ukrainian/Belarussian',cls2[3],
-                                                ifelse(V(bip.graph)$ethn == 'Polish',cls2[4],
-                                                       ifelse(V(bip.graph)$ethn == 'Baltic',cls2[5],cls2[6])))))),
+     vertex.size = ifelse(V(bip_graph)$type == 'Journal',3,4), 
+     vertex.shape = ifelse(V(bip_graph)$type == 'Journal','square','circle'),
+     vertex.color = ifelse(V(bip_graph)$type == 'Journal','cornsilk2',
+                           ifelse(V(bip_graph)$ethn == 'Russian',cls2[1],
+                                  ifelse(V(bip_graph)$ethn == 'Jewish',cls2[2],
+                                         ifelse(V(bip_graph)$ethn == 'Ukrainian/Belarussian',cls2[3],
+                                                ifelse(V(bip_graph)$ethn == 'Polish',cls2[4],
+                                                       ifelse(V(bip_graph)$ethn == 'Baltic',cls2[5],cls2[6])))))),
      vertex.frame.color='grey25',edge.color='grey25',
      edge.width = 1.5,
      layout = lyout1,
@@ -510,11 +510,11 @@ dev.off()
 # BRIDGING DIFFERENCES? ----
 
 # How many editors connect journals by gender and ethnicity?
-deg_desc <- data.table(name = V(bip.graph)$name,
-                       type = V(bip.graph)$type,
-                       gender = V(bip.graph)$gender,
-                       ethnicity = V(bip.graph)$ethn,
-                       degree = degree(bip.graph))
+deg_desc <- data.table(name = V(bip_graph)$name,
+                       type = V(bip_graph)$type,
+                       gender = V(bip_graph)$gender,
+                       ethnicity = V(bip_graph)$ethn,
+                       degree = degree(bip_graph))
 deg_desc <- deg_desc[type == 'Participant'] # Leave only participants
 # Exclude non-editors
 eds <- participants[str_detect(Role,regex("intitiator|initiator|editor",ignore_case = TRUE))][!duplicated(Participant)]$Participant
@@ -555,7 +555,7 @@ chisq.test(x = observed, p = population_props) # within what expected
 # Layout with three columns
 par(mfrow=c(1,2))
 
-allIDs <- V(bip.graph)$name
+allIDs <- V(bip_graph)$name
 
 # Leningrad 
 leningrad_jour <- periodicals[str_detect(city,'Leningrad')]$id
@@ -563,21 +563,21 @@ leningrad_part <- participants[str_detect(city,'Leningrad')]$Participant # parti
 leningrad <- c(leningrad_jour,leningrad_part)
 
 nodes_to_remove <- allIDs[!(allIDs %in% leningrad)] # to remove
-bip.graph_leningrad <- delete_vertices(bip.graph, nodes_to_remove)
+bip_graph_leningrad <- delete_vertices(bip_graph, nodes_to_remove)
 
 set.seed(123) # set layout pattern
-lyout2 <- layout_with_fr(bip.graph_leningrad)
+lyout2 <- layout_with_fr(bip_graph_leningrad)
 
-plot(bip.graph_leningrad,
+plot(bip_graph_leningrad,
      vertex.label = NA,
      vertex.size = 4, 
-     vertex.shape = ifelse(V(bip.graph_leningrad)$type == 'Journal','square','circle'),
-     vertex.color = ifelse(V(bip.graph_leningrad)$type == 'Journal','cornsilk2',
-                           ifelse(V(bip.graph_leningrad)$ethn == 'Russian',cls2[1],
-                                  ifelse(V(bip.graph_leningrad)$ethn == 'Jewish',cls2[2],
-                                         ifelse(V(bip.graph_leningrad)$ethn == 'Ukrainian/Belarussian',cls2[3],
-                                                ifelse(V(bip.graph_leningrad)$ethn == 'Polish',cls2[4],
-                                                       ifelse(V(bip.graph_leningrad)$ethn == 'Baltic',cls2[5],cls2[6])))))),  
+     vertex.shape = ifelse(V(bip_graph_leningrad)$type == 'Journal','square','circle'),
+     vertex.color = ifelse(V(bip_graph_leningrad)$type == 'Journal','cornsilk2',
+                           ifelse(V(bip_graph_leningrad)$ethn == 'Russian',cls2[1],
+                                  ifelse(V(bip_graph_leningrad)$ethn == 'Jewish',cls2[2],
+                                         ifelse(V(bip_graph_leningrad)$ethn == 'Ukrainian/Belarussian',cls2[3],
+                                                ifelse(V(bip_graph_leningrad)$ethn == 'Polish',cls2[4],
+                                                       ifelse(V(bip_graph_leningrad)$ethn == 'Baltic',cls2[5],cls2[6])))))),  
      vertex.frame.color='grey25',edge.color='grey25',
      edge.width = 1.5,
      layout = lyout2,
@@ -594,22 +594,22 @@ moscow_part <- participants[str_detect(city,'Moscow')]$Participant # participant
 moscow <- c(moscow_jour,moscow_part)
 
 nodes_to_remove <- allIDs[!(allIDs %in% moscow)] # to remove
-bip.graph_moscow <- delete_vertices(bip.graph, nodes_to_remove)
+bip_graph_moscow <- delete_vertices(bip_graph, nodes_to_remove)
 
 set.seed(123) # set layout pattern
-lyout3 <- layout_with_fr(bip.graph_moscow)
+lyout3 <- layout_with_fr(bip_graph_moscow)
 
 # Visualize participant network
-plot(bip.graph_moscow,
+plot(bip_graph_moscow,
      vertex.label = NA, 
      vertex.size = 4, 
-     vertex.shape = ifelse(V(bip.graph_moscow)$type == 'Journal','square','circle'),
-     vertex.color = ifelse(V(bip.graph_moscow)$type == 'Journal','cornsilk2',
-                           ifelse(V(bip.graph_moscow)$ethn == 'Russian',cls2[1],
-                                  ifelse(V(bip.graph_moscow)$ethn == 'Jewish',cls2[2],
-                                         ifelse(V(bip.graph_moscow)$ethn == 'Ukrainian/Belarussian',cls2[3],
-                                                ifelse(V(bip.graph_moscow)$ethn == 'Polish',cls2[4],
-                                                       ifelse(V(bip.graph_moscow)$ethn == 'Baltic',cls2[5],cls2[6])))))),     
+     vertex.shape = ifelse(V(bip_graph_moscow)$type == 'Journal','square','circle'),
+     vertex.color = ifelse(V(bip_graph_moscow)$type == 'Journal','cornsilk2',
+                           ifelse(V(bip_graph_moscow)$ethn == 'Russian',cls2[1],
+                                  ifelse(V(bip_graph_moscow)$ethn == 'Jewish',cls2[2],
+                                         ifelse(V(bip_graph_moscow)$ethn == 'Ukrainian/Belarussian',cls2[3],
+                                                ifelse(V(bip_graph_moscow)$ethn == 'Polish',cls2[4],
+                                                       ifelse(V(bip_graph_moscow)$ethn == 'Baltic',cls2[5],cls2[6])))))),     
      vertex.frame.color='grey25',edge.color='grey25',
      edge.width = 1.5,
      layout = lyout3,
@@ -634,8 +634,10 @@ cat("Connections with >1 shared participants:", sum(mtx2 > 1, na.rm = TRUE), "\n
 cat("Unique journal connections:", sum(mtx2 != 0, na.rm = TRUE), "\n")
 
 # Create and simplify journal network
-journal_graph <- graph_from_adjacency_matrix(mtx2, mode = "undirected", diag = FALSE) %>% 
-  simplify()
+mtx2 <- crossprod(mtx)  
+journal_graph <- graph_from_adjacency_matrix(mtx2, mode = "undirected", 
+                                             weighted = TRUE, diag = FALSE) 
+journal_graph
 
 # Add location data and dates
 all(V(journal_graph)$name == periodicals$id) # check it matches
@@ -644,6 +646,8 @@ V(journal_graph)$start <- gsub("^\\d{2}", "", as.character(periodicals$start))
 V(journal_graph)$coverage <- paste(gsub("^\\d{2}", "", as.character(periodicals$start)),
                                    ifelse(is.na(periodicals$end),'',gsub("^\\d{2}", "", as.character(periodicals$end))),
                                    sep='-')
+V(journal_graph)$size <- diag(mtx2) # size (number of participants)
+journal_graph
 
 # Only Leningrad's and Moscow's journal-to-journals projections 
 network1 <- delete_vertices(journal_graph, periodicals[is.na(city) | !str_detect(city,'Leningrad')]$id)
@@ -773,7 +777,7 @@ periodicals[,table(nonrussians,useNA = 'always')]
 ##################
 
 # Let's find out participants with ties to more than one journal
-parts_multi_ties <- data.table(Participant = V(bip.graph)$name, degree = degree(bip.graph))
+parts_multi_ties <- data.table(Participant = V(bip_graph)$name, degree = degree(bip_graph))
 parts_multi_ties <- parts_multi_ties %>% 
   filter(!str_detect(Participant,'journ_')) %>% # remove journals
   filter(degree > 1) # those connected to more than one journal
@@ -1002,7 +1006,7 @@ dev.off()
 # Remove unnecessary objects
 rm(list=setdiff(ls(), c("periodicals_details","periodicals","periodical_year",
                         "cities","journal_participants","repression",
-                        "participants","journal_graph")))
+                        "participants","bip_graph","journal_graph")))
 
 # Save image
 save.image('data/data5_samizdat_periodicals.RData')
