@@ -398,6 +398,40 @@ plot(gof(m6), normalize.reachability = TRUE) # we need endogenous effects!!
 
 ################################################################################
 
+# ERMG EXCLUDING JOURNALS WITH PARTICIPANTS' DATA MISSING ----
+
+# This was necessary to include the gwdsp effect
+miss_cases <- is.na(periodicals$participants)
+journal_ntw_256 <- delete.vertices(journal_ntw, which(miss_cases))
+journal_ntw_256
+
+formula6.extra <- "journal_ntw_256 ~ edges +
+                   edgecov(log_dist_matrix[!miss_cases,!miss_cases]) +
+                   nodecov('start') +
+                   edgecov(log_year_diff[!miss_cases,!miss_cases]) +
+                   nodefactor('pols') +
+                   nodefactor('mino') +
+                   nodefactor('reli')  +
+                   nodefactor('music') +
+                   nodematch('pols', level='Yes') +
+                   nodematch('reli', level='Yes') +
+                   nodematch('music', level='Yes') +
+                   gwdsp(decay = 0.25, fixed = TRUE) +
+                   gwesp(decay = 0.2, fixed = TRUE)"
+summary(as.formula(formula6.extra))
+
+m6.extra <- ergm(formula = as.formula(formula6.extra),
+                 control = control_ergm, verbose = TRUE) # constraints removed
+summary(m6.extra)
+vif.ergm(m6.extra) # VIFs
+
+# MCMC diagnostics and Goodness of fit
+mcmc.diagnostics(m6.extra)
+par(mfrow=c(2,2))
+plot(gof(m6.extra), normalize.reachability = TRUE) 
+
+################################################################################
+
 # SEPARATE MODELS FOR LENINGRAD AND MOSCOW ----
 
 # LENINGRAD
