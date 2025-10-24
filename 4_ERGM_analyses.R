@@ -92,6 +92,15 @@ year_diff <- outer(periodicals$start, periodicals$start, FUN = function(x, y) ab
 log_year_diff <- log(1 + year_diff)
 std_year_diff <- scale(year_diff, center = TRUE, scale = TRUE)
 
+# JOURNAL SIZE (PARTICIPANTS)
+V(journal_graph)$size
+# Logged version
+V(journal_graph)$size_log <- log(periodicals$participants)
+# Absolute differences in size
+journ_size_diff <- abs(outer(periodicals$participants, periodicals$participants, FUN = '-'))
+# log version (+ 1)
+journ_size_diff_log <- log(journ_size_diff + 1)
+
 ####################################
 
 # To focus on Leningrad's and Moscow's scenes only
@@ -400,7 +409,7 @@ plot(gof(m6), normalize.reachability = TRUE) # we need endogenous effects!!
 
 # ERMG EXCLUDING JOURNALS WITH PARTICIPANTS' DATA MISSING ----
 
-# This was necessary to include the gwdsp effect
+# Necessary to include effects based on journals' size (number of participants)
 miss_cases <- is.na(periodicals$participants)
 journal_ntw_256 <- delete.vertices(journal_ntw, which(miss_cases))
 journal_ntw_256
@@ -412,12 +421,12 @@ formula6.extra <- "journal_ntw_256 ~ edges +
                    nodefactor('pols') +
                    nodefactor('mino') +
                    nodefactor('reli')  +
-                   nodefactor('music') +
                    nodematch('pols', level='Yes') +
                    nodematch('reli', level='Yes') +
                    nodematch('music', level='Yes') +
-                   gwdsp(decay = 0.25, fixed = TRUE) +
-                   gwesp(decay = 0.2, fixed = TRUE)"
+                   gwesp(decay = 0.2, fixed = TRUE) +
+                   nodecov('size_log') +
+                   edgecov(journ_size_diff_log[!miss_cases,!miss_cases])"
 summary(as.formula(formula6.extra))
 
 m6.extra <- ergm(formula = as.formula(formula6.extra),
@@ -521,7 +530,7 @@ plot(gof(m8), normalize.reachability = TRUE)
 ################################################################################
 
 # Save results
-models <- list(m0,m1,m2,m3,m4,m5,m6,m7,m8)
+models <- list(m0,m1,m2,m3,m4,m5,m6,m6.extra,m7,m8)
 saveRDS(models, "erg_models.rds")
 
 ################################################################################
@@ -556,8 +565,11 @@ coeff_names <- list(m0 = coeff_names[1],
                     m4 = coeff_names[c(1:4,9:11)],
                     m5 = coeff_names[c(1:7,12:14)],
                     m6 = coeff_names[c(1:7,12:14,16)],
-                    m7 = coeff_names[c(1,3:4,5,7,12:14,15:16)],
-                    m8 = coeff_names[c(1,3:4,5:7,12,14,15:17)])
+                    m7 = c(coeff_names[c(1:7,12:14,16)],
+                           'Number of participants (ln)',
+                           'Absolute difference in number of participants (ln)'),
+                    m8 = coeff_names[c(1,3:4,5,7,12:14,15:16)],
+                    m9 = coeff_names[c(1,3:4,5:7,12,14,15:17)])
 coeff_names
 
 for(i in seq_along(tab_models)){
@@ -609,7 +621,7 @@ tiff(filename="figures/Fig11.tiff",
      compression="lzw",bg="white",res=1000)
 par(family = "serif")
 layout(matrix(1:12, nrow = 3, ncol = 4, byrow = TRUE))
-for(i in 7:9){ plot(gof(models[[i]]), normalize.reachability = TRUE) }
+for(i in 8:10){ plot(gof(models[[i]]), normalize.reachability = TRUE) }
 dev.off()
 
 ################################################################################
