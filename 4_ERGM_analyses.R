@@ -279,11 +279,27 @@ write.csv(descp,'figures/ergm.descriptives.csv')
 
 # EXPONENTIAL RANDOM GRAPH MODELS ----
 
-# Setting constraints to the sampling space
-# Nodes without participants are set to have zero ties, the rest - the max degree possible
-maxdeg <- network.size(journal_ntw) - 1 # maxdeg
-(degree_limits <- ifelse(journal_ntw %v% "can_tie" == "Yes", maxdeg, 0))
-constraint_ergm <- ~ bd(maxout = degree_limits)
+# Setting CONSTRAINTS to the sampling space
+
+# 1) If too far apart in time...
+# Ties observed
+#x <- as.matrix(journal_ntw)
+#sum(x)/2
+# Ties between journal with less than X years of difference in their launch time
+#sum(x*(year_diff <= 20))/2
+#sum(x*(year_diff <= 15))/2 # all but 2
+#sum(x*(year_diff <= 10))/2
+# Let's forbid ties beyond 20 years
+#forbidden <- year_diff > 20
+#sum(forbidden) # 6,892 cells
+
+# 2) Plus' let's forbid ties from/to journal with missing participants
+forbidden <- matrix(FALSE, nrow = 304, ncol = 304)
+(cannottie <- which(journal_ntw %v% "can_tie" == "No"))
+forbidden[cannottie,] <- TRUE
+forbidden[,cannottie] <- TRUE
+constraint_ergm <- ~ Dyads(fix = ~ edgecov(forbidden))
+
 # Disable the warnings
 options(ergm.loglik.warn_dyads = FALSE)
 
@@ -318,10 +334,10 @@ sim_networks <- simulate(m0, nsim = 100) # extract 100 simulated networks
 sim_table <- data.table(do.call(cbind,lapply(sim_networks,degree)))
 sim_table
 # Which journals were constrained to degree zero?
-which(degree_limits == 0)
+cannottie
 # These values need to be all zeroes
-sim_table[which(degree_limits == 0)]
-all(unlist(sim_table[which(degree_limits == 0)]) == 0) # this worked perfectly
+sim_table[cannottie]
+all(unlist(sim_table[cannottie]) == 0) # this worked perfectly
 
 # MODELS 1-2 (Geographic and temporal propinquity)
 formula1 <- paste(formula0, "+
@@ -385,8 +401,7 @@ m5 <- ergm(formula = as.formula(formula5),
 summary(m5)
 vif.ergm(m5) # VIFs
 
-# MCMC diagnostics and Goodness of fit
-mcmc.diagnostics(m5)
+# Goodness of fit
 par(mfrow=c(2,2))
 plot(gof(m5), normalize.reachability = TRUE) # we need endogenous effects!!
 
@@ -429,8 +444,11 @@ formula6.extra <- "journal_ntw_256 ~ edges +
                    edgecov(journ_size_diff_log[!miss_cases,!miss_cases])"
 summary(as.formula(formula6.extra))
 
+# Modify also the network of constraints
+constraint_ergm_extra <- ~ Dyads(fix = ~ edgecov(forbidden[!miss_cases,!miss_cases]))
+
 m6.extra <- ergm(formula = as.formula(formula6.extra),
-                 control = control_ergm, verbose = TRUE) # constraints removed
+                 constraints = constraint_ergm_extra, control = control_ergm, verbose = TRUE) # constraints removed
 summary(m6.extra)
 vif.ergm(m6.extra) # VIFs
 
@@ -444,12 +462,9 @@ plot(gof(m6.extra), normalize.reachability = TRUE)
 # SEPARATE MODELS FOR LENINGRAD AND MOSCOW ----
 
 # LENINGRAD
+# Dyadic factors 
 ntw1_log_year_diff <- log_year_diff[periodicals[,!is.na(city) & str_detect(city,'Leningrad')],
                                     periodicals[,!is.na(city) & str_detect(city,'Leningrad')]]
-# Nodes without participants are set to have zero ties, the rest - the max degree possible
-maxdeg_leningrad <- network.size(ntw1) - 1 # maxdeg
-(degree_limits_leningrad <- ifelse(ntw1 %v% "can_tie" == "Yes", maxdeg_leningrad, 0))
-constraint_ergm_ntw1 <- ~ bd(maxout = degree_limits_leningrad)
 
 summary(ntw1 ~ edges + 
           (nodecov('start') : nodefactor('can_tie')) +
@@ -463,6 +478,10 @@ summary(ntw1 ~ edges +
           (nodematch('music', levels = 'Yes') : nodefactor('can_tie')) +
           gwdsp(decay = 0.25, fixed = TRUE) + 
           gwesp(decay = 0.1, fixed = TRUE))
+
+# Matrix of constraints
+constraint_ergm_ntw1 <- ~ Dyads(fix = ~ edgecov(forbidden[periodicals[,!is.na(city) & str_detect(city,'Leningrad')],
+                                                          periodicals[,!is.na(city) & str_detect(city,'Leningrad')]]))
 
 m7 <- ergm(ntw1 ~ edges + 
              (nodecov('start') : nodefactor('can_tie')) +
@@ -485,12 +504,9 @@ par(mfrow=c(2,2))
 plot(gof(m7), normalize.reachability = TRUE)
 
 # MOSCOW
+# Dyadic factors 
 ntw2_log_year_diff <- log_year_diff[periodicals[,!is.na(city) & str_detect(city,'Moscow')],
                                     periodicals[,!is.na(city) & str_detect(city,'Moscow')]]
-# Nodes without participants are set to have zero ties, the rest - the max degree possible
-maxdeg_moscow <- network.size(ntw2) - 1 # maxdeg
-(degree_limits_moscow <- ifelse(ntw2 %v% "can_tie" == "Yes", maxdeg_moscow, 0))
-constraint_ergm_ntw2 <- ~ bd(maxout = degree_limits_moscow)
 
 summary(ntw2 ~ edges +
           (nodecov('start') : nodefactor('can_tie')) +
@@ -505,6 +521,10 @@ summary(ntw2 ~ edges +
           gwdsp(decay = 0.25, fixed = TRUE) + 
           gwesp(decay = 0.25, fixed = TRUE) +
           gwdegree(decay= 0.25, fixed = TRUE))
+
+# Matrix of constraints
+constraint_ergm_ntw2 <- ~ Dyads(fix = ~ edgecov(forbidden[periodicals[,!is.na(city) & str_detect(city,'Moscow')],
+                                                          periodicals[,!is.na(city) & str_detect(city,'Moscow')]]))
 
 m8 <- ergm(ntw2 ~ edges +
              (nodecov('start') : nodefactor('can_tie')) +
