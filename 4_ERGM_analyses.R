@@ -413,29 +413,9 @@ m6 <- ergm(formula = as.formula(formula6),
 summary(m6)
 vif.ergm(m6) # VIFs
 
-# MCMC diagnostics and Goodness of fit
-par(mfrow=c(2,2))
-plot(gof(m6), normalize.reachability = TRUE) # We need endogenous factors
+#########################
 
-# MODEL 7 (Plus endogenous factors)
-formula7 <- paste(formula6, "+
-                 gwesp(decay = 0.2, fixed = TRUE)") 
-summary(as.formula(formula7))  
-
-m7 <- ergm(formula = as.formula(formula7),
-           control = control_ergm, verbose = TRUE)
-summary(m7)
-vif.ergm(m7) # VIFs
-
-# MCMC diagnostics and Goodness of fit
-mcmc.diagnostics(m7)
-par(mfrow=c(2,2))
-plot(gof(m7), normalize.reachability = TRUE) # we need endogenous effects!!
-
-################################################################################
-
-# ADDITIONAL MODELS (SAMPLE SPACE CONSTRAINTS) ----
-
+# MODELS 7-9 (Model 6, but with additional sample constraints)
 # 1) Based on long time differences
 journal_ntw <- intergraph::asNetwork(journal_graph)
 x <- as.matrix(journal_ntw) 
@@ -444,60 +424,56 @@ sum(x)/2 # ties observed
 sum(x*(year_diff <= 20))/2 # all 135
 sum(x*(year_diff <= 15))/2 # 133
 sum(x*(year_diff <= 10))/2 # 121
-sum(x*(year_diff <= 5))/2 # 99
-# Let's forbid ties beyond 10 years
-forbidden_time <- year_diff > 10
-sum(forbidden_time) # 29,554 cells fixed
+# Let's forbid ties beyond 15 years
+forbidden_time <- year_diff > 15
+sum(forbidden_time) # 15,092 cells fixed
 
 delete.vertices(journal_ntw, which(miss_cases))
 constraint_ergm_extra <- ~ Dyads(fix = ~ edgecov(forbidden_time[!miss_cases,!miss_cases]))
 
-m8 <- ergm(formula = as.formula(formula7),
-           constraints = constraint_ergm_extra, control = control_ergm, verbose = TRUE) # constraints removed
-summary(m8)
-vif.ergm(m8) # VIFs
-
-# MCMC diagnostics and Goodness of fit
-mcmc.diagnostics(m8)
-par(mfrow=c(2,2))
-plot(gof(m8), normalize.reachability = TRUE) 
-
-##########################
+m7 <- ergm(formula = as.formula(formula6),
+           constraints = constraint_ergm_extra, control = control_ergm, verbose = TRUE) # constraints added
+summary(m7)
+vif.ergm(m7) # VIFs
 
 # 2) Based on long distance differences
 # Ties between journal with less than X km difference 
-sum(x*(dist_matrix <= 2000))/2 # all but one
 sum(x*(dist_matrix <= 1500))/2 # 131
 sum(x*(dist_matrix <= 1000))/2 # 130
-sum(x*(dist_matrix <= 500))/2 # 111
-sum(x*(dist_matrix <= 100))/2 # 105
+sum(x*(dist_matrix <= 750))/2 # 124
 
-# Let's forbid ties beyond 500 km
-forbidden_space <- dist_matrix > 500
-sum(forbidden_space) # 70,068 cells fixed
+# Let's forbid ties beyond 1,000 km
+forbidden_space <- dist_matrix > 1000
+sum(forbidden_space) # 29,440 cells fixed
 
 constraint_ergm_extra2 <- ~ Dyads(fix = ~ edgecov(forbidden_space[!miss_cases,!miss_cases]))
 
-m9 <- ergm(formula = as.formula(formula7),
-           constraints = constraint_ergm_extra2, control = control_ergm, verbose = TRUE) # constraints removed
-summary(m9)
-vif.ergm(m9) # VIFs
-
-# MCMC diagnostics and Goodness of fit
-mcmc.diagnostics(m9)
-par(mfrow=c(2,2))
-plot(gof(m9), normalize.reachability = TRUE) 
-
-##########################
+m8 <- ergm(formula = as.formula(formula6),
+           constraints = constraint_ergm_extra2, control = control_ergm, verbose = TRUE) # constraints added
+summary(m8)
+vif.ergm(m8) # VIFs
 
 # 3) Based on both time and space diff
 forbidden_both <- forbidden_space + forbidden_time > 0
-sum(forbidden_both) # 76,738 cells fixed
+sum(forbidden_both) # 38,304 cells fixed
 
 constraint_ergm_extra3 <- ~ Dyads(fix = ~ edgecov(forbidden_both[!miss_cases,!miss_cases]))
 
-m10 <- ergm(formula = as.formula(formula7),
-            constraints = constraint_ergm_extra3, control = control_ergm, verbose = TRUE) # constraints removed
+m9 <- ergm(formula = as.formula(formula6),
+           constraints = constraint_ergm_extra3, control = control_ergm, verbose = TRUE) # constraints added
+summary(m9)
+vif.ergm(m9) # VIFs
+
+#########################
+
+# MODEL 10 (Plus endogenous factors)
+formula10 <- paste(formula6, "+
+                   gwdsp(decay = 0.25, fixed = TRUE) +
+                   gwesp(decay = 0.25, fixed = TRUE)") 
+summary(as.formula(formula10))  
+
+m10 <- ergm(formula = as.formula(formula10),
+            constraints = constraint_ergm_extra3, control = control_ergm, verbose = TRUE)
 summary(m10)
 vif.ergm(m10) # VIFs
 
@@ -529,7 +505,7 @@ formula11 <- "ntw1 ~ edges +
               nodecov('size_log') +
               edgecov(journ_size_diff_log[leningrad_sample,leningrad_sample]) +
               gwdsp(decay = 0.25, fixed = TRUE) + 
-              gwesp(decay = 0.1, fixed = TRUE)"
+              gwesp(decay = 0.25, fixed = TRUE)"
 summary(as.formula(formula11))
 
 m11 <- ergm(formula = as.formula(formula11),
@@ -542,6 +518,21 @@ mcmc.diagnostics(m11)
 par(mfrow=c(2,2))
 plot(gof(m11), normalize.reachability = TRUE)
 
+# Additional constraints (by geogpraphy and time)
+constraint_ergm_lening <- ~ Dyads(fix = ~ edgecov(forbidden_both[leningrad_sample,leningrad_sample]))
+
+m12 <- ergm(formula = as.formula(formula11),
+            constraints = constraint_ergm_lening, control = control_ergm, verbose = TRUE)
+summary(m12)
+vif.ergm(m12) # VIFs
+
+# MCMC diagnostics and Goodness of fit
+mcmc.diagnostics(m12)
+par(mfrow=c(2,2))
+plot(gof(m12), normalize.reachability = TRUE)
+
+#########################
+
 # MOSCOW
 periodicals_moscow <- periodicals[!is.na(city) & str_detect(city,'Moscow')]
 miss_cases <- is.na(periodicals_moscow$participants)
@@ -550,7 +541,7 @@ delete.vertices(ntw2, which(miss_cases))
 # Necessary for dyadic factors 
 moscow_sample <- which(periodicals[,!is.na(city) & str_detect(city,'Moscow') & !is.na(participants)])
 
-formula12 <- "ntw2 ~ edges + 
+formula13 <- "ntw2 ~ edges + 
               nodecov('start') +
               edgecov(log_year_diff[moscow_sample,moscow_sample]) +
               nodefactor('pols') +
@@ -562,26 +553,10 @@ formula12 <- "ntw2 ~ edges +
               edgecov(journ_size_diff_log[moscow_sample,moscow_sample]) +
               gwdsp(decay = 0.25, fixed = TRUE) + 
               gwesp(decay = 0.25, fixed = TRUE)"
-summary(as.formula(formula12))
+summary(as.formula(formula13))
 
-m12 <- ergm(formula = as.formula(formula12),
+m13 <- ergm(formula = as.formula(formula13),
             control = control_ergm, verbose = TRUE)
-summary(m12)
-vif.ergm(m12) # VIFs
-
-# MCMC diagnostics and Goodness of fit
-mcmc.diagnostics(m12)
-par(mfrow=c(2,2))
-plot(gof(m12), normalize.reachability = TRUE)
-
-##########################
-
-# Additional constraints by time in Leningrad and Moscow
-# Leningrad
-constraint_ergm_lening <- ~ Dyads(fix = ~ edgecov(forbidden_time[leningrad_sample,leningrad_sample]))
-
-m13 <- ergm(formula = as.formula(formula11),
-            constraints = constraint_ergm_lening, control = control_ergm, verbose = TRUE)
 summary(m13)
 vif.ergm(m13) # VIFs
 
@@ -590,10 +565,10 @@ mcmc.diagnostics(m13)
 par(mfrow=c(2,2))
 plot(gof(m13), normalize.reachability = TRUE)
 
-# In Moscow
-constraint_ergm_moscow <- ~ Dyads(fix = ~ edgecov(forbidden_time[moscow_sample,moscow_sample]))
+# Additional constraints (by geogpraphy and time)
+constraint_ergm_moscow <- ~ Dyads(fix = ~ edgecov(forbidden_both[moscow_sample,moscow_sample]))
 
-m14 <- ergm(formula = as.formula(formula12),
+m14 <- ergm(formula = as.formula(formula13),
             constraints = constraint_ergm_moscow, control = control_ergm, verbose = TRUE)
 summary(m14)
 vif.ergm(m14) # VIFs
@@ -642,14 +617,15 @@ coeff_names <- list(m0 = coeff_names[1],
                     m4 = coeff_names[c(1:4,9:11)],
                     m5 = coeff_names[c(1:7,12:14)],
                     m6 = coeff_names[c(1:7,12:14,15:16)],
-                    m7 = coeff_names[c(1:7,12:14,15:16,18)],
-                    m8 = coeff_names[c(1:7,12:14,15:16,18)],
-                    m9 = coeff_names[c(1:7,12:14,15:16,18)],
-                    m10 = coeff_names[c(1:7,12:14,15:16,18)],
-                    # Sub-networks
-                    m11 = coeff_names[c(1,3:4,5,7,12:14,15:16,17:18)], # Leningrad
-                    m13 = coeff_names[c(1,3:4,5:7,12,14,15:16,17:18)], # Moscow
-                    m12 = coeff_names[c(1,3:4,5,7,12:14,15:16,17:18)],
+                    m7 = coeff_names[c(1:7,12:14,15:16)],
+                    m8 = coeff_names[c(1:7,12:14,15:16)],
+                    m9 = coeff_names[c(1:7,12:14,15:16)],
+                    m10 = coeff_names[c(1:7,12:14,15:16,17:18)],
+                    # Leningrad sub-network
+                    m11 = coeff_names[c(1,3:4,5,7,12:14,15:16,17:18)], 
+                    m12 = coeff_names[c(1,3:4,5,7,12:14,15:16,17:18)], 
+                    # Moscow sub-network
+                    m13 = coeff_names[c(1,3:4,5:7,12,14,15:16,17:18)],
                     m14 = coeff_names[c(1,3:4,5:7,12,14,15:16,17:18)])
 coeff_names
 
@@ -704,7 +680,7 @@ tiff(filename="figures/Fig11.tiff",
      compression="lzw",bg="white",res=1000)
 par(family = "serif")
 layout(matrix(1:12, nrow = 3, ncol = 4, byrow = TRUE))
-for(i in c(8,12,13)){ plot(gof(models[[i]]), normalize.reachability = TRUE) }
+for(i in c(11,14,15)){ plot(gof(models[[i]]), normalize.reachability = TRUE) }
 dev.off()
 
 ################################################################################
