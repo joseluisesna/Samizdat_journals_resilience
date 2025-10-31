@@ -468,7 +468,7 @@ vif.ergm(m9) # VIFs
 
 # MODEL 10 (Plus endogenous factors)
 formula10 <- paste(formula6, "+
-                   gwdsp(decay = 0.25, fixed = TRUE) +
+                   gwdegree(decay = 0.5, fixed = TRUE) +
                    gwesp(decay = 0.25, fixed = TRUE)") 
 summary(as.formula(formula10))  
 
@@ -504,7 +504,7 @@ formula11 <- "ntw1 ~ edges +
               nodematch('music', levels = 'Yes') +
               nodecov('size_log') +
               edgecov(journ_size_diff_log[leningrad_sample,leningrad_sample]) +
-              gwdsp(decay = 0.25, fixed = TRUE) + 
+              gwdegree(decay = 0.5, fixed = TRUE) +
               gwesp(decay = 0.25, fixed = TRUE)"
 summary(as.formula(formula11))
 
@@ -551,7 +551,7 @@ formula13 <- "ntw2 ~ edges +
               nodematch('music', levels = 'Yes')  +
               nodecov('size_log') +
               edgecov(journ_size_diff_log[moscow_sample,moscow_sample]) +
-              gwdsp(decay = 0.25, fixed = TRUE) + 
+              gwdegree(decay = 0.5, fixed = TRUE) +
               gwesp(decay = 0.25, fixed = TRUE)"
 summary(as.formula(formula13))
 
@@ -606,8 +606,8 @@ coeff_names <- c('Edges', # 1
                  'Between Music journals', 
                  'Number of participants (ln)', # 15
                  'Absolute difference in number of participants (ln)',
-                 'Geometrically weighted dyadwise shared partners', # 17
-                 'Geometrically weighted edgewise shared partners') # 18
+                 'Geometrically weighted degree (decay = 0.5)', # 17
+                 'Geometrically weighted edgewise shared partners (dacay = 0.25)') # 18
 
 # Coefficient names per model
 coeff_names <- list(m0 = coeff_names[1],
@@ -680,7 +680,7 @@ tiff(filename="figures/Fig11.tiff",
      compression="lzw",bg="white",res=1000)
 par(family = "serif")
 layout(matrix(1:12, nrow = 3, ncol = 4, byrow = TRUE))
-for(i in c(11,14,15)){ plot(gof(models[[i]]), normalize.reachability = TRUE) }
+for(i in c(11,13,15)){ plot(gof(models[[i]]), normalize.reachability = TRUE) }
 dev.off()
 
 ################################################################################
