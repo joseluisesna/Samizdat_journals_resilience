@@ -456,6 +456,7 @@ vif.ergm(m8) # VIFs
 # 3) Based on both time and space diff
 forbidden_both <- forbidden_space + forbidden_time > 0
 sum(forbidden_both) # 38,304 cells fixed
+sum(x*(!forbidden_both))/2 # 129 of the 135 ties fixed
 
 constraint_ergm_extra3 <- ~ Dyads(fix = ~ edgecov(forbidden_both[!miss_cases,!miss_cases]))
 
