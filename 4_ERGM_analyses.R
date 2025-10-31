@@ -469,7 +469,7 @@ vif.ergm(m9) # VIFs
 # MODEL 10 (Plus endogenous factors)
 formula10 <- paste(formula6, "+
                    gwdegree(decay = 0.5, fixed = TRUE) +
-                   gwesp(decay = 0.25, fixed = TRUE)") 
+                   gwesp(decay = 0.35, fixed = TRUE)") # decay = 0.35
 summary(as.formula(formula10))  
 
 m10 <- ergm(formula = as.formula(formula10),
@@ -505,7 +505,7 @@ formula11 <- "ntw1 ~ edges +
               nodecov('size_log') +
               edgecov(journ_size_diff_log[leningrad_sample,leningrad_sample]) +
               gwdegree(decay = 0.5, fixed = TRUE) +
-              gwesp(decay = 0.25, fixed = TRUE)"
+              gwesp(decay = 0.05, fixed = TRUE)"  # decay = 0.05
 summary(as.formula(formula11))
 
 m11 <- ergm(formula = as.formula(formula11),
@@ -552,7 +552,7 @@ formula13 <- "ntw2 ~ edges +
               nodecov('size_log') +
               edgecov(journ_size_diff_log[moscow_sample,moscow_sample]) +
               gwdegree(decay = 0.5, fixed = TRUE) +
-              gwesp(decay = 0.25, fixed = TRUE)"
+              gwesp(decay = 0.25, fixed = TRUE)" # decay = 0.25
 summary(as.formula(formula13))
 
 m13 <- ergm(formula = as.formula(formula13),
