@@ -606,8 +606,8 @@ coeff_names <- c('Edges', # 1
                  'Between Music journals', 
                  'Number of participants (ln)', # 15
                  'Absolute difference in number of participants (ln)',
-                 'Geometrically weighted degree (decay = 0.5)', # 17
-                 'Geometrically weighted edgewise shared partners (dacay = 0.25)') # 18
+                 'Geometrically weighted degree', # 17
+                 'Geometrically weighted edgewise shared partners') # 18
 
 # Coefficient names per model
 coeff_names <- list(m0 = coeff_names[1],
