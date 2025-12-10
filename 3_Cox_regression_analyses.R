@@ -68,7 +68,11 @@ periodical_year <- periodical_year %>%
     # Time periods as factors (one cohort needs interaction with time)
     earlyjournals = if_else(start %in% 1956:1968, 1, 0),
     midjournals = if_else(start %in% 1969:1979, 1, 0),
-    latejournals = if_else(start %in% 1980:1986, 1, 0)
+    latejournals = if_else(start %in% 1980:1986, 1, 0),
+    # Separeate categories
+    editors_34 = if_else(editors_cat == '3-4 editors', 1, 0),
+    editors_5 = if_else(editors_cat == '5+ editors', 1, 0),
+    editors_unk = if_else(editors_cat == 'Unknown', 1, 0)
   )
 
 # This is only for visualization purposes
@@ -78,7 +82,11 @@ periodicals <- periodicals %>%
     yearsactive_log := datawizard::standardize(log(yearsactive + 1)),
     earlyjournals = if_else(start %in% 1956:1968, 1, 0),
     midjournals = if_else(start %in% 1969:1979, 1, 0),
-    latejournals = if_else(start %in% 1980:1986, 1, 0)
+    latejournals = if_else(start %in% 1980:1986, 1, 0),
+    # Separeate categories
+    editors_34 = if_else(editors_cat == '3-4 editors', 1, 0),
+    editors_5 = if_else(editors_cat == '5+ editors', 1, 0),
+    editors_unk = if_else(editors_cat == 'Unknown', 1, 0)
   )
 
 # Numeric covariates (participants/editors): standardized based on person-level dataset
@@ -110,8 +118,29 @@ periodical_year <- periodical_year %>%
     # Time interaction terms for early journals, repression, and previous samizdat participant
     earlyjournals_t = earlyjournals * last_eha_log,
     repression_log_t = repression_log * last_eha_log,
+    editors_5_t = editors_5 * last_eha_log,
     prev_samizdat_t = as.numeric(periodical_year$prev_samizdat == 'Prior samizdat') * last_eha_log
   )
+
+################################################################################
+
+# SOURCES OF THE MISSINGNESS ----
+
+# Editorial information missing
+periodicals[,table(is.na(editors))]
+miss_model1 <- glm(is.na(end) ~ cohort + leningrad + moscow + multicity +
+                     politics + minorities + religion + music,
+                   data = periodicals, 
+                   family = binomial(link = "logit"))
+summary(miss_model1)
+
+# End date of the journal missing missing
+periodicals[,table(is.na(end))]
+miss_model2 <- glm(is.na(end) ~ cohort + leningrad + moscow + multicity +
+                     politics + minorities + religion + music + editors_cat,
+                   data = periodicals, 
+                   family = binomial(link = "logit"))
+summary(miss_model2)
 
 ################################################################################
 
@@ -122,7 +151,7 @@ datasummary_skim(periodicals[,.(yearsactive,yearsactive_sqrt,yearsactive_log,
                                 cohort,
                                 leningrad,moscow,multicity,
                                 politics,minorities,religion,music,
-                                editors,editors_log,
+                                editors,editors_log,editors_cat,
                                 women,jews,nonrussians,prev_samizdat)])
 
 # Bivariate descriptive
@@ -132,7 +161,7 @@ p1 <- ggcorrmat(
                   earlyjournals,midjournals,latejournals,
                   leningrad,moscow,multicity,
                   politics,minorities,religion,music,
-                  editors_log,
+                  editors_34,editors_5, editors_unk,
                   women,jews,nonrussians,prev_samizdat) %>%
     mutate(across(everything(), as.numeric)) %>%
     as.data.table(.),
@@ -147,7 +176,8 @@ lbs <- c('Years of activity (ln)',
          'Created in 1956-1968','Created in 1969-1979','Created in 1980-1986',
          'Leningrad','Moscow','Several locations',
          'Rights/Politics','Minorities','Religion/Philosophy','Music',
-         'Number of editors (ln)', 'Women editors','Jewish editors','Other minority editors',
+         '3-4 editors','5+ editors','Unknown number of editors', 
+         'Women editors','Jewish editors','Other minority editors',
          'Previous samizdat participant')
 
 # Customization
@@ -163,7 +193,7 @@ datasummary_skim(periodical_year[,.(onset_eha,cessation,
                                     cohort,repression,repression_log,
                                     leningrad,moscow,multicity,
                                     politics,minorities,religion,music,
-                                    editors,editors_log,
+                                    editors,editors_log,editors_cat,
                                     women,jews,nonrussians,prev_samizdat)])
 
 # Bivariate descriptive
@@ -173,7 +203,7 @@ p2 <- ggcorrmat(
                   earlyjournals,midjournals,latejournals,
                   leningrad,moscow,multicity,
                   politics,minorities,religion,music,
-                  editors_log,
+                  editors_34,editors_5, editors_unk,
                   women,jews,nonrussians,prev_samizdat,
                   repression_log) %>%
     mutate(across(everything(), as.numeric)) %>%
@@ -189,7 +219,8 @@ lbs <- c('Journal discontinuation',
          'Created in 1956-1968','Created in 1969-1979','Created in 1980-1986',
          'Leningrad','Moscow','Several locations',
          'Rights/Politics','Minorities','Religion/Philosophy','Music',
-         'Number of editors (ln)', 'Women editors','Jewish editors','Other minority editors',
+         '3-4 editors','5+ editors','Unknown number of editors', 
+         'Women editors','Jewish editors','Other minority editors',
          'Previous samizdat participant',
          'Number of convictions (ln)')
 
@@ -240,6 +271,7 @@ time_vars <- c("earlyjournals", "earlyjournals_t", "latejournals")
 repression_vars <- c("repression_log", "repression_log_t")
 location_vars <- c("leningrad",'moscow','multicity')
 subject_vars <- c("politics", "minorities", "religion", "music")
+editors_var <- c("editors_34","editors_5","editors_5_t","editors_unk")
 composition_vars <- c("women", "jews", "nonrussians","prev_samizdat","prev_samizdat_t")
 
 # Fit models ----
@@ -267,7 +299,7 @@ models <- list(
     data = periodical_year,ties = 'efron'),
   cox6 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      'editors_cat',
+                      editors_var,
                       '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox7 = coxme(
@@ -277,7 +309,7 @@ models <- list(
     data = periodical_year,ties = 'efron'),
   cox8 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      'editors_cat', composition_vars,
+                      editors_var, composition_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron')
 )
@@ -318,7 +350,7 @@ create_time_interaction_plot <- function(data = fit_ident, raw = raw, ref_lines 
 # (1) Journals created in 1956-68
 model <- coxme(
   build_cox_formula(time_vars[-2], repression_vars, location_vars, subject_vars,
-                    'splines::ns(editors_log,df=2)', composition_vars,
+                    editors_var, composition_vars,
                     '(1|id)','(1|last)'),
   data = periodical_year,ties = 'efron')
 
@@ -341,7 +373,7 @@ time_int[[1]] <- create_time_interaction_plot(fit_ident,raw,ref_lines,
 # (2) Number of convictions (ln)
 model <- coxme(
   build_cox_formula(time_vars, repression_vars[1], location_vars, subject_vars,
-                    'splines::ns(editors_log,df=2)', composition_vars,
+                    editors_var, composition_vars,
                     '(1|id)','(1|last)'),
   data = periodical_year,ties = 'efron')
 
@@ -360,10 +392,32 @@ ref_lines <- data.table(
 time_int[[2]] <- create_time_interaction_plot(fit_ident,raw,ref_lines, 
                                               title = expression(bold('Number of convictions (ln)')))
 
-# (3) Previous samizdat participant
+# (3) 5+ editors
 model <- coxme(
   build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                    'splines::ns(editors_log,df=2)', composition_vars[-5],
+                    editors_var[-3], composition_vars,
+                    '(1|id)','(1|last)'),
+  data = periodical_year,ties = 'efron')
+
+ph_ident <- cox.zph(model, transform = "identity")[14] # behaviour across time      
+(raw <- data.table(time = ph_ident$time, y = as.vector(ph_ident$y))) # raw points
+
+fit_ident <- lm(ph_ident$y ~ ns(ph_ident$x, df = 3)) # use natural splines to smooth out the residuals
+fit_ident <- predict.lm(fit_ident, interval = "confidence")
+fit_ident <- as.data.frame(fit_ident) %>% mutate(t = ph_ident$x)
+
+ref_lines <- data.table(
+  yintercept = c(0, coef(model)['repression_log']),
+  label = c("Null effect", "Estimated effect")
+)
+# Visualization
+time_int[[3]] <- create_time_interaction_plot(fit_ident,raw,ref_lines, 
+                                              title = expression(bold('5+ editors')))
+
+# (4) Previous samizdat participant
+model <- coxme(
+  build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
+                    editors_var, composition_vars[-5],
                     '(1|id)','(1|last)'),
   data = periodical_year,ties = 'efron')
 
@@ -379,18 +433,19 @@ ref_lines <- data.table(
   label = c("Null effect", "Estimated effect")
 )
 # Visualization
-time_int[[3]] <- create_time_interaction_plot(fit_ident,raw,ref_lines, 
+time_int[[4]] <- create_time_interaction_plot(fit_ident,raw,ref_lines, 
                                               title = expression(bold('Previous samizdat participant')))
 
 # Customize plots
-time_int[[2]] <- time_int[[2]] + labs(y = "") 
-time_int[[3]] <- time_int[[3]] + labs(y = "") 
+time_int[[1]] <- time_int[[1]] + labs(x = "") 
+time_int[[2]] <- time_int[[2]] + labs(x = "", y = "") 
+time_int[[4]] <- time_int[[4]] + labs(y = "") 
 
 tiff(filename="figures/Fig7.tiff",
-     width=24, height=12,units="cm", 
+     width=18, height=18,units="cm", 
      compression="lzw",bg="white",res=1000)
-ggarrange(plotlist = time_int,ncol = 3,
-          labels=LETTERS[1:3],common.legend = TRUE)
+ggarrange(plotlist = time_int, nrow = 2, ncol = 2,
+          labels=LETTERS[1:4],common.legend = TRUE)
 dev.off()
 
 ################################################################################
@@ -407,8 +462,8 @@ models <- list(
     data = periodical_year,ties = 'efron'),
   cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      'editors_cat', composition_vars,
-                      'politics:editors_cat',
+                      editors_var, composition_vars,
+                      'politics:editors_34','politics:editors_5',
                       '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   # Sample split
@@ -419,7 +474,7 @@ models <- list(
     data = periodical_year[politics == 'Else'],ties = 'efron'),
   cox4 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
-                      'editors_cat', composition_vars,
+                      editors_var, composition_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Else'],ties = 'efron'),
   cox5 = coxme(
@@ -429,7 +484,7 @@ models <- list(
     data = periodical_year[politics == 'Rights/Politics'],ties = 'efron'),
   cox6 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
-                      'editors_cat', composition_vars,
+                      editors_var, composition_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Rights/Politics'],ties = 'efron')
 )
@@ -464,7 +519,7 @@ models <- list(
     data = periodical_year[str_detect(city,'Leningrad')],ties = 'efron'),
   cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars[3], subject_vars,
-                      'editors_cat', composition_vars,
+                      editors_var[-4], composition_vars, # No unknown editor effect in Leningrad
                       '(1|id)','(1|last)'),
     data = periodical_year[str_detect(city,'Leningrad')],ties = 'efron'),
   cox3 = coxme(
@@ -474,7 +529,7 @@ models <- list(
     data = periodical_year[str_detect(city,'Moscow')],ties = 'efron'),
   cox4 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars[3], subject_vars,
-                      'editors_cat', composition_vars,
+                      editors_var, composition_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year[str_detect(city,'Moscow')],ties = 'efron')
 )
@@ -509,9 +564,9 @@ models <- list(
     data = periodical_year[politics == 'Else'],ties = 'efron'),
   cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
-                      'editors_cat', composition_vars,
-                      'leningrad:editors_cat',
-                      'moscow:editors_cat',
+                      editors_var, composition_vars,
+                      'leningrad:editors_34','leningrad:editors_5',
+                      'moscow:editors_34','moscow:editors_5', # no interaction 'moscow:editors_unk'
                       '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Else'],ties = 'efron'),
   # Rights/Politics journals
@@ -524,9 +579,9 @@ models <- list(
     data = periodical_year[politics == 'Rights/Politics'],ties = 'efron'),
   cox4 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
-                      'editors_cat', composition_vars,
-                      'leningrad:editors_cat',
-                      'moscow:editors_cat',
+                      editors_var, composition_vars,
+                      'leningrad:editors_34','leningrad:editors_5',
+                      'moscow:editors_34','moscow:editors_5',
                       '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Rights/Politics'],ties = 'efron')
 )
@@ -535,7 +590,6 @@ models <- list(
 sjPlot::tab_model(models,show.se=TRUE,show.ci=FALSE,digits=2,
                   dv.labels=c(rep('No Rights/Politics',2),
                               rep('Rights/Politics',2)))
-
 
 # GOF indicators
 lapply(models,performance)
@@ -546,7 +600,7 @@ for (i in (transform)) { print(cox.zph(models$cox2, transform = i)) }
 for (i in (transform)) { print(cox.zph(models$cox4, transform = i)) }
 # Multi-collinearity
 check_collinearity(models$cox2) # moderate correlation
-check_collinearity(models$cox4) # high correlation
+check_collinearity(models$cox4) # moderate correlation
 
 ################################################################################
 
@@ -615,32 +669,32 @@ m1 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
                     'splines::ns(editors_log,df=2)', composition_vars, 
                     data = periodical_year)
 m2 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
-                    'editors_cat', composition_vars, 
+                    editors_var, composition_vars, 
                     data = periodical_year)
 m3 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
-                    'editors_cat', composition_vars, 
+                    editors_var, composition_vars, 
                     data =  periodical_year[politics == 'Else'])
 m4 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
-                    'editors_cat', composition_vars, 
+                    editors_var, composition_vars, 
                     data =  periodical_year[politics == 'Rights/Politics'])
-m5 <- fit_stan_surv(time_vars, repression_vars, location_vars[3], subject_vars,
-                    'editors_cat', composition_vars, 
+m5 <- fit_stan_surv(time_vars, repression_vars, location_vars[3], subject_vars[c(1,3,4)],
+                    editors_var[-4], composition_vars, 
                     data =  periodical_year[str_detect(city,'Leningrad')])
 m6 <- fit_stan_surv(time_vars, repression_vars, location_vars[3], subject_vars,
-                    'editors_cat', composition_vars, 
+                    editors_var, composition_vars, 
                     data =  periodical_year[str_detect(city,'Moscow')])
 
 # Save results
 models <- list(m1, m2, m3, m4, m5, m6)
-saveRDS(models, "bayes_cox_models.rds") # save the models
+saveRDS(models, "bayes_cox_models2.rds") # save the models
 
 # Visualize the results
 # Names of the coefficients to be displayed
-coeff_names <- c('Created in 1956-1968','Created in 1956-1968 x ln(t)','Created in 1980-1986',
+coeff_names <- c('Created in 1956-1968','Created in 1956-1968 x ln(t)','Created in 1980-1986', 
                  'Number of convictions (ln)','Number of convictions (ln) x ln(t)',
                  'Leningrad','Moscow','Several locations',
                  'Rights/Politics','Minorities','Religion/Philosophy','Music',
-                 '3-4 editors','5+ editors',
+                 '3-4 editors','5+ editors','5+ editors x ln(t)','Unknown number of editors',
                  'Women editors','Jewish editors','Other minority editors',
                  'Previous samizdat participant','Previous samizdat participant x ln(t)')
 
@@ -648,12 +702,12 @@ model_params <- list(
   list(cols = 2:20, names = c(coeff_names[1:12],
                               'Number of editors (ln) [1st degree]',
                               'Number of editors (ln) [2nd degree]',
-                              coeff_names[15:19])),  
-  list(cols = 2:20, names = coeff_names),
-  list(cols = 2:19, names = coeff_names[-c(9)]), # non-political journals
-  list(cols = 2:18, names = coeff_names[-c(9,12)]), # Right/Politics
-  list(cols = 2:18, names = coeff_names[-c(6,7)]), # Leningrad
-  list(cols = 2:18, names = coeff_names[-c(6,7)])) # Moscow
+                              coeff_names[17:21])),  
+  list(cols = 2:22, names = coeff_names),
+  list(cols = 2:21, names = coeff_names[-c(9)]), # Right/Politics journals
+  list(cols = 2:20, names = coeff_names[-c(9,12)]), # Right/Politics and Music journals
+  list(cols = 2:18, names = coeff_names[-c(6,7,10,16)]), # Leningrad
+  list(cols = 2:20, names = coeff_names[-c(6,7)])) # Moscow
 
 # Create plots using a loop
 plots <- list()
@@ -692,183 +746,6 @@ tiff(filename="figures/Fig8.tiff",
 ggarrange(plotlist = plots,
           nrow=3,ncol=2,
           labels=LETTERS[1:6],common.legend = TRUE)
-dev.off()
-
-################################################################################
-
-# MARGINAL EFFECTS FOR INTERACTIONS -----
-
-models <- list(
-  # All journals (interaction editors x politics)
-  cox1 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      'splines::ns(editors_log,df=2)', composition_vars,
-                      'politics:splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|last)'),
-    data = periodical_year,ties = 'efron'),
-  cox2 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      'editors_cat', composition_vars,
-                      'politics:editors_cat',
-                      '(1|id)','(1|last)'),
-    data = periodical_year,ties = 'efron'),
-  # Non-political journals (Interaction editors x location)
-  cox3 = coxme(
-    build_cox_formula(time_vars, repression_vars, 'geogr', location_vars[3], subject_vars[c(2,3,4)],
-                      'splines::ns(editors_log,df=2)', composition_vars,
-                      'geogr:splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|last)'),
-    data = periodical_year[politics == 'Else'],ties = 'efron'),
-  cox4 = coxme(
-    build_cox_formula(time_vars, repression_vars, 'geogr', location_vars[3], subject_vars[c(2,3,4)],
-                      'editors_cat', composition_vars,
-                      'geogr:editors_cat',
-                      '(1|id)','(1|last)'),
-    data = periodical_year[politics == 'Else'],ties = 'efron'),
-  # Rights/Politics journals (interaction editors x location)
-  cox5 = coxme(
-    build_cox_formula(time_vars, repression_vars, 'geogr', location_vars[3], subject_vars[c(2,3)],
-                      'splines::ns(editors_log,df=2)', composition_vars,
-                      'geogr:splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|last)'),
-    data = periodical_year[politics == 'Rights/Politics'],ties = 'efron'),
-  cox6 = coxme(
-    build_cox_formula(time_vars, repression_vars, 'geogr', location_vars[3], subject_vars[c(2,3)],
-                      'editors_cat', composition_vars,
-                      'geogr:editors_cat',
-                      '(1|id)','(1|last)'),
-    data = periodical_year[politics == 'Rights/Politics'],ties = 'efron')
-)
-
-# Visualize results
-sjPlot::tab_model(models,show.se=TRUE,show.ci=FALSE,digits=2,
-                  dv.labels=c(rep('All journal',2),
-                              rep('No Rights/Politics',2),
-                              rep('Rights/Politics',2)))
-
-# Function to visualize marginal effects
-create_editor_plot <- function(data, model) {
-  # Prepare data
-  emm <- emmeans(model, ~ editors_cat + politics,
-                 type = 'response',
-                 weights = 'prop',
-                 infer = TRUE,
-                 data = data)
-  
-  emm_dt <- data.table(tidy(summary(emm)))
-  x_var <- "editors_cat"
-  
-  # Common processing
-  emm_dt[,politics := factor(politics,levels=c('Rights/Politics','Else'))]
-  
-  # Create plot
-  p <- ggplot(emm_dt, aes_string(x = x_var, y = "response", group = "politics", 
-                                 color = "politics", shape = "politics")) +
-    geom_hline(yintercept = 1, color = 'grey10', linetype = 'dotted', alpha = .2) +
-    geom_pointrange(
-      aes(ymin = conf.low, ymax = conf.high),
-      position = position_dodge(width = 0.4), 
-      size = 0.7,  # Adjust line thickness
-      fatten = 2) + 
-    geom_line(alpha = 2/3 ,position = position_dodge(width = 0.4))
-  
-  # Common plot elements
-  p <- p +
-    scale_y_log10() +
-    scale_color_manual(values = brewer.pal(3,"Blues")[c(3,2)]) +
-    scale_shape_manual(values = c(1, 0, 8)) +
-    labs(x =  "Number of editors",
-         y = "Predicted hazard ratios",
-         color = NULL, fill = NULL, shape = NULL) +
-    theme(legend.position = c(0.5, 0.95)) +
-    guides(color = guide_legend(direction = "horizontal"),
-           shape = guide_legend(direction = "horizontal"))
-  
-  # Pairwise contrast
-  emm_log <- regrid(emm, transform = "log")
-  log_ratios <- contrast(
-    emm_log, method = "pairwise", by = 'politics', infer = TRUE)  # Gives log(HR)
-  ratios <- confint(log_ratios, type = "response")
-  
-  log_ratios <- contrast(
-    emm_log, method = "pairwise", by = 'politics', infer = TRUE)  # Gives log(HR)
-  ratios2 <- confint(log_ratios, type = "response") 
-  
-  return(list(p, ratios, ratios2))
-}
-
-# Create plot
-(p1 <- create_editor_plot(periodical_year, models$cox2))
-
-create_editor_plot <- function(data, model) {
-  # Prepare data
-  emm <- emmeans(model, ~ editors_cat + geogr,
-                 type = 'response',
-                 weights = 'prop',
-                 infer = TRUE,
-                 data = data)
-  
-  emm_dt <- data.table(tidy(summary(emm)))
-  x_var <- "editors_cat"
-  
-  # Common processing
-  emm_dt[,geogr := factor(geogr,levels=c('Moscow','Leningrad','Elsewhere'))]
-  
-  # Create plot
-  p <- ggplot(emm_dt, aes_string(x = x_var, y = "response", group = "geogr", 
-                                 color = "geogr", shape = "geogr")) +
-    geom_hline(yintercept = 1, color = 'grey10', linetype = 'dotted', alpha = .2) +
-    geom_pointrange(
-      aes(ymin = conf.low, ymax = conf.high),
-      position = position_dodge(width = 0.4), 
-      size = 0.7,  # Adjust line thickness
-      fatten = 2) + 
-    geom_line(alpha = 2/3 ,position = position_dodge(width = 0.4))
-  
-  # Common plot elements
-  p <- p +
-    scale_y_log10() +
-    scale_color_manual(values = c('red3','steelblue3','yellowgreen')) +
-    scale_shape_manual(values = c(1, 0, 8)) +
-    labs(x =  "Number of editors",
-         y = "Predicted hazard ratios",
-         color = NULL, fill = NULL, shape = NULL) +
-    theme(legend.position = c(0.5, 0.95)) +
-    guides(color = guide_legend(direction = "horizontal"),
-           shape = guide_legend(direction = "horizontal"))
-  
-  # Pairwise contrast
-  emm_log <- regrid(emm, transform = "log")
-  log_ratios <- contrast(
-    emm_log, method = "pairwise", by = 'geogr', infer = TRUE)  # Gives log(HR)
-  ratios <- confint(log_ratios, type = "response")
-  
-  log_ratios <- contrast(
-    emm_log, method = "pairwise", by = 'geogr', infer = TRUE)  # Gives log(HR)
-  ratios2 <- confint(log_ratios, type = "response") 
-  
-  return(list(p, ratios, ratios2))
-}
-
-# Create all plots
-(p2 <- create_editor_plot(periodical_year[politics == 'Else'], models$cox4))
-(p3 <- create_editor_plot(periodical_year[politics == 'Rights/Politics'], models$cox6))
-
-# Customize plots
-p1 <- p1[[1]] + labs(subtitle = expression(bold('All journals')))
-p2 <- p2[[1]] + labs(subtitle = expression(bold('Non-political journals')))
-p3 <- p3[[1]] + labs(subtitle = expression(bold('Right/Politics journals')), y = '')
-
-# Export visualization
-tiff(filename="figures/Fig9.tiff",
-     width=14, height=16,units="cm", 
-     compression="lzw",bg="white",res=1000)
-ggarrange(p1,
-          ggarrange(p2,p3,
-                    nrow=1,ncol=2,
-                    labels=LETTERS[2:3],
-                    common.legend = TRUE),
-          nrow = 2, labels=LETTERS[1])
 dev.off()
 
 ################################################################################

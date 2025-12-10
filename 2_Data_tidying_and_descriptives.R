@@ -299,8 +299,12 @@ periodicals[,editors_cat := cut(editors,c(0,2,4,periodicals[,max(editors,na.rm=T
 periodicals[,participants_cat := cut(participants,c(0,2,4,periodicals[,max(participants,na.rm=TRUE)]),right=TRUE)]
 periodicals[,table(editors_cat,useNA = 'always')]
 periodicals[,table(participants_cat,useNA = 'always')]
-periodicals[,editors_cat := factor(editors_cat,labels=c('1-2 editors','3-4 editors','5+ editors'))]
-periodicals[,participants_cat := factor(participants_cat,labels=c('1-2 participants','3-4 participants','5+ participants'))]
+periodicals[is.na(editors_cat), editors_cat := 'Unknown']
+periodicals[is.na(participants_cat), participants_cat := 'Unknown']
+periodicals[,editors_cat := factor(editors_cat,labels=c('1-2 editors','3-4 editors',
+                                                        '5+ editors','Unknown'))]
+periodicals[,participants_cat := factor(participants_cat,labels=c('1-2 participants','3-4 participants',
+                                                                  '5+ participants','Unknown'))]
 periodicals[,table(editors_cat,participants_cat)] # Very similar dimensions again
 
 # Do we observe differences in lifespan based on these factors?
@@ -761,7 +765,6 @@ mixingm(journal_graph,"geogr",full=TRUE) # ties by location
 
 # Let's find whether journals have women or ethnic minorities
 gend_ethn <- participants %>%
-  filter(!is.na(Participant)) %>% # remove journals with no participants
   #filter(str_detect(Role,regex("intitiator|initiator|editor", ignore_case = TRUE))) %>% # consider only editors??
   group_by(journal_id) %>%  # Group by journal
   summarize(
@@ -963,11 +966,14 @@ generate_plot <- function(hazarddata, group_levels, color_palette, xlabel = "", 
   hazarddata[, strata := factor(strata, levels = group_levels)]
   
   # Create the base ggplot object
-  plot <- ggplot(data = hazarddata, aes(time, estimate, color = strata, shape = strata)) +
+  plot <- ggplot(data = hazarddata, aes(time, estimate, color = strata, linetype = strata)) +
     geom_line() +
     scale_y_continuous(labels = percent_format(scale = 100),limits = c(0,1)) +
+    
+    scale_linetype_manual(values = c(rep('solid',3),'dashed')) +
+    
     scale_color_manual(values = rev(RColorBrewer::brewer.pal(length(group_levels) + 1, color_palette)[-1])) +
-    labs(x = xlabel, y = ylabel, color = '', shape = '', fill = '') +
+    labs(x = xlabel, y = ylabel, color = '', linetype = '') +
     theme(legend.position = c(0.65, 0.8))
   # Conditionally add the geom_ribbon layer
   if (draw_se) {
@@ -987,7 +993,7 @@ group_levels_list <- list(
   rev(levels(periodical_year$cohort)),
   rev(levels(periodical_year$politics)), rev(levels(periodical_year$minorities)),
   rev(levels(periodical_year$religion)), rev(levels(periodical_year$music)),
-  rev(levels(periodical_year$editors_cat)),
+  rev(levels(periodical_year$editors_cat))[c(2:4,1)],
   rev(levels(periodical_year$women)), rev(levels(periodical_year$jews)),
   rev(levels(periodical_year$nonrussians)), rev(levels(periodical_year$prev_samizdat)),
   rev(levels(periodical_year$leningrad)), rev(levels(periodical_year$moscow)),
