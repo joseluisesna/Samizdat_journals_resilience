@@ -764,7 +764,11 @@ mixingm(journal_graph,"geogr",full=TRUE) # ties by location
 # Do these ties capture mobility or overlap at the same time? ----
 
 # Let's get the edgelist with all ties, and enrich it with start/end years
-journal_pairs <- as.data.table(as_edgelist(journal_graph))
+edgelist <- as.data.table(as_edgelist(journal_graph))
+weights <- E(journal_graph)$weight
+# Repeat each row according to its weight 
+journal_pairs <- edgelist[rep(1:nrow(edgelist), times = weights), ] # 198 ties
+
 # Start and end years
 periodicals[,.(id,start,end)]
 journal_pairs <- left_join(journal_pairs, periodicals[,.(id,start,end)], by = c('V1' = 'id'))
@@ -778,7 +782,7 @@ journal_pairs$overlap_end <- pmin(journal_pairs$end.x, journal_pairs$end.y)
 journal_pairs$overlap_duration <- pmax(0, journal_pairs$overlap_end - journal_pairs$overlap_start)
 
 # See overlaps
-journal_pairs[,table(overlap_duration, useNA = 'always')] # In 92 cases, no overlap
+journal_pairs[,table(overlap_duration, useNA = 'always')] # In 116 cases, no overlap
 journal_pairs[,prop.table(table(overlap_duration, useNA = 'always'))]
 
 ################################################################################
