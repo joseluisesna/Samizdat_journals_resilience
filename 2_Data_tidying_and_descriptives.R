@@ -774,6 +774,10 @@ periodicals[,.(id,start,end)]
 journal_pairs <- left_join(journal_pairs, periodicals[,.(id,start,end)], by = c('V1' = 'id'))
 journal_pairs <- left_join(journal_pairs, periodicals[,.(id,start,end)], by = c('V2' = 'id'))
 
+# If end missing, use start date
+journal_pairs[is.na(end.x), end.x := start.x]
+journal_pairs[is.na(end.y), end.y := start.y]
+
 # Calculate overlap
 journal_pairs$overlap_start <- pmax(journal_pairs$start.x, journal_pairs$start.y)
 journal_pairs$overlap_end <- pmin(journal_pairs$end.x, journal_pairs$end.y)
@@ -782,8 +786,8 @@ journal_pairs$overlap_end <- pmin(journal_pairs$end.x, journal_pairs$end.y)
 journal_pairs$overlap_duration <- pmax(0, journal_pairs$overlap_end - journal_pairs$overlap_start)
 
 # See overlaps
-journal_pairs[,table(overlap_duration, useNA = 'always')] # In 116 cases, no overlap
-journal_pairs[,prop.table(table(overlap_duration, useNA = 'always'))]
+journal_pairs[,table(overlap_duration, useNA = 'always')] # In 143 cases (+25), no overlap
+journal_pairs[,prop.table(table(overlap_duration, useNA = 'always'))] # Around 85%
 
 ################################################################################
 
