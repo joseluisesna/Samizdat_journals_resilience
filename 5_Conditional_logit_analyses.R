@@ -119,6 +119,7 @@ moves[,id := 1:nrow(moves)]
 nrow(moves) # 133 moves
 moves[,table(table(editor))] # Mostly one move per editor
 
+
 # ============================================
 # 3. CREATE CHOICE SET ----
 # ============================================
@@ -129,9 +130,13 @@ periodical_year[is.na(last), last := start] # when end missing, consider they la
 periodical_year[,start := NULL]
 setnames(periodical_year, c("journal", "year"))
 
-# Generate choice set: all journals active in move year (excluding sender)
+# Generate choice set: all journals active during ANY year the receiver was active (excluding sender)
 choice_set <- moves[, {
-  available_journals <- periodical_year[year == move_year, journal]
+  # Get the years when the receiver journal was active
+  receiver_years <- periodical_year[journal == receiver, year]
+  
+  # Get all journals active in any of those years
+  available_journals <- periodical_year[year %in% receiver_years, unique(journal)]
   available_journals <- setdiff(available_journals, sender)
   
   data.table(
@@ -374,25 +379,9 @@ models[[3]] <- clogit(
 models[[4]] <- clogit(
   chosen ~ distance_cat + editors_cat +
     politics + minorities + religion + music +
-    btw_politics + # btw_minorites or btw_music cannot be estimated
+    btw_politics + btw_religion + # btw_minorites or btw_music cannot be estimated
     strata(id),
   data = choice_set
-)
-
-# Using random terms
-# Random intercepts per editor (~ 1 | editor) do not work!!
-# Random term for moves between the same journals i -> j
-choice_set[, from_to := paste(sender,receiver_option,sep='-')]
-choice_set_500[, from_to := paste(sender,receiver_option,sep='-')]
-choice_set_250[, from_to := paste(sender,receiver_option,sep='-')]
-choice_set_100[, from_to := paste(sender,receiver_option,sep='-')]
-
-models[[5]] <- mclogit(
-  cbind(chosen, id) ~ distance_cat + editors_cat + 
-    politics + minorities + religion + music +
-    btw_politics,
-  data = choice_set,
-  random = list(~ 1 | from_to)  # Random intercepts per pair of journals
 )
 
 # ============================================
@@ -400,74 +389,111 @@ models[[5]] <- mclogit(
 # ============================================
 
 # The base formula for Reduced Choice Set Models (6, 7, 8)
-formula_reduced <- cbind(chosen, id) ~ editors_cat +
+formula_reduced <- chosen ~ editors_cat +
   politics + minorities + religion + music +
-  btw_politics
+  btw_politics + + btw_religion
 
 # Collect data frames into a list for iteration
 reduced_sets <- list(choice_set_500, choice_set_250, choice_set_100)
 
 # Loop to estimate models and append to the list
 for (i in 1:length(reduced_sets)) {
-  models[[5 + i]] <- mclogit(
+  models[[4 + i]] <- clogit(
     formula_reduced,
-    data = reduced_sets[[i]],
-    random = list(~ 1 | from_to)
+    data = reduced_sets[[i]]
   )
 }
+
+# ============================================
+# 3. RANDOM EFFECT ----
+# ============================================
+
+# Using random terms
+# Random intercepts per editor (~ 1 | editor) do not work!!
+# Create undirected pair identifier (alphabetically sorted)
+choice_set[, journal_pair := paste(pmin(sender, receiver_option), 
+                                   pmax(sender, receiver_option), 
+                                   sep='-')]
+choice_set_500[, journal_pair := paste(pmin(sender, receiver_option), 
+                                       pmax(sender, receiver_option), 
+                                       sep='-')]
+choice_set_250[, journal_pair := paste(pmin(sender, receiver_option), 
+                                       pmax(sender, receiver_option), 
+                                       sep='-')]
+choice_set_100[, journal_pair := paste(pmin(sender, receiver_option), 
+                                       pmax(sender, receiver_option), 
+                                       sep='-')]
+models[[8]] <- mclogit(
+  cbind(chosen, id) ~ editors_cat + 
+    politics + minorities + religion + music +
+    btw_politics + btw_religion,
+  data = choice_set_100,
+  random = list(~ 1 | journal_pair)  # Random intercepts per journal pair
+)
 
 # Models' labels
 lbs <- c(
   '(1) Basic', '(2) Editors interaction',
   '(3) Themes', '(4) Thematic homophily',
-  '(5) Multi-level',
-  '(6) Choice set <= 500km', '(7) Choice set <= 250km', '(8) Choise set <= 100km')
+  '(5) Choice set <= 500km', '(6) Choice set <= 250km', '(7) Choise set <= 100km',
+  '(8) Choise set <= 100km (REs by journal pair)')
 
 # View models
 sjPlot::tab_model(models[1:8],
                   show.se=TRUE,show.ci=FALSE,digits=2,
                   dv.labels=lbs)
 
-################################################################################
-
-# IN LENINGRAD AND MOSCOW ----
+# ============================================
+# 4. IN MOSCOW AND LENINGRAD ----
+# ============================================
 
 # The base formula for Moscow
-formula_moscow <- cbind(chosen, id) ~ editors_cat +
+formula_moscow <- chosen ~ editors_cat +
   politics + minorities + religion + music +
   btw_politics
 
 # Loop to estimate models and append to the list
 for (i in 1:length(reduced_sets)) {
-  models[[8 + i]] <- mclogit(
+  models[[8 + i]] <- clogit(
     formula_moscow,
-    data = reduced_sets[[i]][moscow_sender == 'Moscow'],
-    random = list(~ 1 | from_to)
-  )
+    data = reduced_sets[[i]][moscow_sender == 'Moscow'])
 }
 
+models[[12]] <- mclogit(cbind(chosen, id) ~ editors_cat +
+                          politics + minorities + religion + music +
+                          btw_politics,
+                        data = choice_set_100[moscow_sender == 'Moscow'],
+                        random = list(~ 1 | journal_pair))
+
 # The base formula for Leningrad (no minorities)
-formula_leningrad <- cbind(chosen, id) ~ editors_cat +
+formula_leningrad <- chosen ~ editors_cat +
   politics + religion + music +
-  btw_politics
+  btw_politics + btw_religion
 
 # Loop to estimate models and append to the list
 for (i in 1:length(reduced_sets)) {
-  models[[11 + i]] <- mclogit(
+  models[[12 + i]] <- clogit(
     formula_leningrad,
-    data = reduced_sets[[i]][leningrad_sender == 'Leningrad'],
-    random = list(~ 1 | from_to)
-  )
+    data = reduced_sets[[i]][leningrad_sender == 'Leningrad'])
 }
+
+models[[16]] <- mclogit(cbind(chosen, id) ~ editors_cat +
+                          politics + religion + music +
+                          btw_politics + btw_religion,
+                        data = choice_set_100[leningrad_sender == 'Leningrad'],
+                        random = list(~ 1 | journal_pair))
 
 # Models' labels
 lbs <- c(
-  '(9) Moscow: Choice set <= 500km', '(10) Moscow: Choice set <= 250km', 
-  '(11) Moscow: Choise set <= 100km',
-  '(12) Leningrad: Choice set <= 500km', '(13) Leningrad: Choice set <= 250km', 
-  '(14) Leningrad: Choise set <= 100km')
+  'Choice set <= 500km', 'Choice set <= 250km', 
+  'Choise set <= 100km', 'Choise set <= 100km (REs per journal pair)')
 
-sjPlot::tab_model(models[9:14],
+# Moscow
+sjPlot::tab_model(models[9:12],
+                  show.se=TRUE,show.ci=FALSE,digits=2,
+                  dv.labels=lbs)
+# Leningrad
+sjPlot::tab_model(models[13:16],
                   show.se=TRUE,show.ci=FALSE,digits=2,
                   dv.labels=lbs)
 
