@@ -2,7 +2,7 @@
 ## SAMIZDAT PROJECT
 ## (5) CONDITIONAL LOGIT MODELS
 ## R script written by Jose Luis Estevez (University of Helsinki)
-## Date: Dec 14Th, 2025
+## Date: Dec 14th, 2025
 ################################################################################
 
 # R PACKAGES REQUIRED
