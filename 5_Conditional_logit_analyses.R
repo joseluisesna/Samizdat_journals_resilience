@@ -155,6 +155,12 @@ journal_vars <- periodicals[, .(
   politics, minorities, religion, music, editors
 )]
 
+# Turn into 0-1 factor form
+journal_vars[,politics := factor(as.numeric(politics == "Rights/Politics"))]
+journal_vars[,minorities := factor(as.numeric(minorities == "Minorities"))]
+journal_vars[,religion := factor(as.numeric(religion == "Religion/Philosophy"))]
+journal_vars[,music := factor(as.numeric(music == "Music"))]
+
 # Helper function to join and rename (PRESERVING DATA.TABLE)
 add_journal_vars <- function(dt, journal_col, suffix) {
   n_rows_before <- nrow(dt)
@@ -191,12 +197,6 @@ choice_set[, `:=`(
   editors_log = log(editors + 1) # after substracting 1, this can be zero
 )]
 
-# categorical version
-choice_set[, editors_cat := factor(cut(editors,c(-Inf,2,4,Inf),right=TRUE),
-                                   levels = c('(-Inf,2]','(2,4]','(4, Inf]'),
-                                   labels = c('0-2 editors','3-4 editors','5+ editors'))]
-choice_set[,table(editors_cat)]
-
 # ============================================
 # 6. ADD GEOGRAPHICAL DISTANCES ----
 # ============================================
@@ -222,9 +222,9 @@ choice_set <- dist_data[choice_set, on = .(sender, receiver_option)]
 # Log transform distance
 choice_set[, distance_log := log(distance + 1)]
 # Categorical version
-choice_set[,distance_cat := factor(cut(distance,c(-Inf,100,500,Inf), left=TRUE),
-                                   levels = c('(-Inf,100]','(100,500]','(500, Inf]'),
-                                   labels = c('<=100 km', '101-500 km', '>500 km'))]
+choice_set[,distance_cat := factor(cut(distance,c(-Inf,100,250,Inf), left=TRUE),
+                                   levels = c('(250, Inf]','(-Inf,100]','(100,250]'),
+                                   labels = c('>250 km','<=100 km', '101-250 km'))]
 choice_set[,table(distance_cat)]
 
 # ============================================
@@ -239,18 +239,17 @@ choice_set[chosen == 1,table(music_sender, music_receiver)]
 
 # Homophily indicators (same category in sender and receiver)
 choice_set[, `:=`(
-  btw_politics = as.integer(politics_sender == 'Rights/Politics' & 
-                              politics == 'Rights/Politics'),
-  btw_minorities = as.integer(minorities_sender == 'Minorities' & 
-                                minorities == 'Minorities'),
-  btw_religion = as.integer(religion_sender == 'Religion/Philosophy' & 
-                              religion == 'Religion/Philosophy'),
-  btw_music = as.integer(music_sender == 'Music' & 
-                           music == 'Music')
+  btw_politics = as.integer(politics_sender == '1' & politics == '1'),
+  btw_minorities = as.integer(minorities_sender == '1' & minorities == '1'),
+  btw_religion = as.integer(religion_sender == '1' & religion == '1'),
+  btw_music = as.integer(music_sender == '1' & music == '1'),
+  # Politics in Moscow and Leningrad
+  politics_moscow = as.integer(moscow_sender == 'Moscow' & politics == '1'),
+  politics_leningrad = as.integer(leningrad_sender == 'Leningrad' & politics == '1'),
+  # Between politics in Moscow and Leningrad
+  btw_politics_moscow = as.integer(moscow_sender == 'Moscow' & politics_sender == '1' & politics == '1'),
+  btw_politics_leningrad = as.integer(leningrad_sender == 'Leningrad' & politics_sender == '1' & politics == '1')
 )]
-
-# Interaction between editor sender and receiver (BEFORE standardization)
-choice_set[, editors_int := editors_sender_log * editors_log]
 
 # ============================================
 # 8. STANDARDIZE NUMERIC VARIABLES ----
@@ -258,10 +257,11 @@ choice_set[, editors_int := editors_sender_log * editors_log]
 
 # Standardize across entire dataset (NOT per editor!)
 choice_set[, `:=`(
-  distance_log = as.numeric(scale(distance_log)),
-  editors_log = as.numeric(scale(editors_log)),
-  editors_sender_log = as.numeric(scale(editors_sender_log)),
-  editors_int = as.numeric(scale(editors_int))
+  distance_log_z = as.numeric(scale(distance_log)),
+  editors_log_z = as.numeric(scale(editors_log)),
+  editors_sender_log_z = as.numeric(scale(editors_sender_log)),
+  start_sender_z = as.numeric(scale(start_sender)),
+  start_z = as.numeric(scale(start))
 )]
 
 # ============================================
@@ -272,10 +272,9 @@ cat("\n=== DATA QUALITY CHECKS ===\n")
 
 # Check for missing values
 cat("\nMissing values:\n")
-print(colSums(is.na(choice_set[, .(distance_cat, distance_log, 
-                                   editors_cat, editors_log, 
-                                   editors_sender_log, editors_int,
-                                   btw_politics, btw_minorities, 
+print(colSums(is.na(choice_set[, .(distance_cat, start,
+                                   editors_log, editors_sender_log,
+                                   btw_politics, btw_minorities,
                                    btw_religion, btw_music)])))
 
 # Check that each choice set has exactly one chosen
@@ -286,11 +285,12 @@ print(table(choice_set[, sum(chosen), by = id]$V1))
 cat("\nWithin-choice-set variance (should be > 0):\n")
 variance_check <- choice_set[, .(
   var_distance = var(distance_log, na.rm = TRUE),
+  var_start = var(start, na.rm = TRUE),
   var_editors = var(editors_log, na.rm = TRUE),
   var_btw_pol = var(btw_politics, na.rm = TRUE),
-  var_btw_min = var(btw_minorities, na.rm = TRUE),
-  var_btw_rel = var(btw_religion, na.rm = TRUE),
-  var_btw_mus = var(btw_music, na.rm = TRUE)
+  var_btw_min = var(btw_minorities, na.rm = TRUE), # 126 out of 133
+  var_btw_rel = var(btw_religion, na.rm = TRUE), # 118 out of 133
+  var_btw_mus = var(btw_music, na.rm = TRUE) # 105 out of 133
 ), by = id]
 
 cat("Variables with zero variance in ANY choice set:\n")
@@ -298,8 +298,10 @@ print(colSums(variance_check[, -1] == 0, na.rm = TRUE))
 
 # Summary statistics
 cat("\nSummary of standardized variables:\n")
-print(summary(choice_set[, .(distance_log, editors_log, 
-                             editors_sender_log, editors_int)]))
+print(summary(choice_set[, .(distance_log_z, 
+                             start_z,
+                             editors_log_z, 
+                             editors_sender_log_z)]))
 
 cat("\nHomophily variable distributions:\n")
 print(choice_set[, .(
@@ -314,16 +316,8 @@ print(choice_set[, .(
 # ============================================
 
 # Makes sense to eliminate options far away
-choice_set[chosen == 1, table(country_sender == country_receiver)] # almost all ties in the same country
-choice_set[chosen == 1 & country_sender != country_receiver,
-           .(id,country_sender,country_receiver)]
-
 choice_set_500 <- choice_set %>%
   filter(chosen == 1 | distance <= 500) %>% # journals in a radius of 500 km
-  as.data.table(.)
-
-choice_set_250 <- choice_set %>%
-  filter(chosen == 1 | distance <= 250) %>% # journals in a radius of 250 km 
   as.data.table(.)
 
 choice_set_100 <- choice_set %>%
@@ -334,12 +328,10 @@ choice_set_100 <- choice_set %>%
 large_cs <- choice_set %>% group_by(id) %>% summarise(N = n())
 cs_500 <- choice_set_500 %>% group_by(id) %>% summarise(N = n())
 setnames(cs_500, c('id', 'N_500'))
-cs_250 <- choice_set_250 %>% group_by(id) %>% summarise(N = n())
-setnames(cs_250, c('id', 'N_250'))
 cs_100 <- choice_set_100 %>% group_by(id) %>% summarise(N = n())
 setnames(cs_100, c('id', 'N_100'))
 
-list_of_dfs <- list(large_cs, cs_500, cs_250, cs_100)
+list_of_dfs <- list(large_cs, cs_500, cs_100)
 final_df <- Reduce(function(x, y) inner_join(x, y, by = 'id'), list_of_dfs)
 head(final_df,20) # see result
 
@@ -355,21 +347,23 @@ models <- list()
 # ============================================
 
 models[[1]] <- clogit(
-  chosen ~ distance_cat + editors_cat +
+  chosen ~ distance_cat + start_z + start_z:start_sender_z +
     strata(id),
   data = choice_set
 )
 
-# Interaction terms for editors
+# Editors
 models[[2]] <- clogit(
-  chosen ~ distance_cat + editors_log + editors_int + 
+  chosen ~ distance_cat + start_z + start_z:start_sender_z +
+    editors_log_z + editors_log_z:editors_sender_log_z + 
     strata(id),
   data = choice_set
 )
 
 # Thematic focus
 models[[3]] <- clogit(
-  chosen ~ distance_cat + editors_cat +
+  chosen ~ distance_cat + start_z + start_z:start_sender_z + 
+    editors_log_z + editors_log_z:editors_sender_log_z + 
     politics + minorities + religion + music +
     strata(id),
   data = choice_set
@@ -377,9 +371,32 @@ models[[3]] <- clogit(
 
 # Thematic homophily
 models[[4]] <- clogit(
-  chosen ~ distance_cat + editors_cat +
+  chosen ~ distance_cat + start_z + start_z:start_sender_z + 
+    editors_log_z + editors_log_z:editors_sender_log_z + 
     politics + minorities + religion + music +
     btw_politics + btw_religion + # btw_minorites or btw_music cannot be estimated
+    strata(id),
+  data = choice_set
+)
+
+# Differences in Moscow/Leningrad
+models[[5]] <- clogit(
+  chosen ~ distance_cat + start_z + start_z:start_sender_z + 
+    editors_log_z + editors_log_z:editors_sender_log_z + 
+    politics + minorities + religion + music +
+    btw_politics + btw_religion +
+    politics_moscow + politics_leningrad +
+    strata(id),
+  data = choice_set
+)
+
+models[[6]] <- clogit(
+  chosen ~ distance_cat + start_z + start_z:start_sender_z + 
+    editors_log_z + editors_log_z:editors_sender_log_z + 
+    politics + minorities + religion + music +
+    btw_politics + btw_religion +
+    politics_moscow + politics_leningrad +
+    btw_politics_moscow + btw_politics_leningrad +
     strata(id),
   data = choice_set
 )
@@ -388,21 +405,25 @@ models[[4]] <- clogit(
 # 2. REDUCED CHOICE SET ----
 # ============================================
 
-# The base formula for Reduced Choice Set Models (6, 7, 8)
-formula_reduced <- chosen ~ editors_cat +
-  politics + minorities + religion + music +
-  btw_politics + + btw_religion
+models[[7]] <- clogit(
+  chosen ~ distance_cat + start_z + start_z:start_sender_z + 
+    editors_log_z + editors_log_z:editors_sender_log_z + 
+    politics + minorities + religion + music +
+    btw_politics + btw_religion +
+    politics_moscow + politics_leningrad +
+    strata(id),
+  data = choice_set_500
+)
 
-# Collect data frames into a list for iteration
-reduced_sets <- list(choice_set_500, choice_set_250, choice_set_100)
-
-# Loop to estimate models and append to the list
-for (i in 1:length(reduced_sets)) {
-  models[[4 + i]] <- clogit(
-    formula_reduced,
-    data = reduced_sets[[i]]
-  )
-}
+models[[8]] <- clogit(
+  chosen ~ start_z + start_z:start_sender_z + 
+    editors_log_z + editors_log_z:editors_sender_log_z + 
+    politics + minorities + religion + music +
+    btw_politics + btw_religion +
+    politics_moscow + politics_leningrad +    
+    strata(id),
+  data = choice_set_100
+)
 
 # ============================================
 # 3. RANDOM EFFECT ----
@@ -411,89 +432,43 @@ for (i in 1:length(reduced_sets)) {
 # Using random terms
 # Random intercepts per editor (~ 1 | editor) do not work!!
 # Create undirected pair identifier (alphabetically sorted)
-choice_set[, journal_pair := paste(pmin(sender, receiver_option), 
-                                   pmax(sender, receiver_option), 
-                                   sep='-')]
 choice_set_500[, journal_pair := paste(pmin(sender, receiver_option), 
-                                       pmax(sender, receiver_option), 
-                                       sep='-')]
-choice_set_250[, journal_pair := paste(pmin(sender, receiver_option), 
                                        pmax(sender, receiver_option), 
                                        sep='-')]
 choice_set_100[, journal_pair := paste(pmin(sender, receiver_option), 
                                        pmax(sender, receiver_option), 
                                        sep='-')]
-models[[8]] <- mclogit(
-  cbind(chosen, id) ~ editors_cat + 
+
+models[[9]] <- mclogit(
+  cbind(chosen, id) ~ distance_cat + start_z + start_z:start_sender_z + 
+    editors_log_z + editors_log_z:editors_sender_log_z + 
     politics + minorities + religion + music +
-    btw_politics + btw_religion,
+    btw_politics + btw_religion +
+    politics_moscow + politics_leningrad,
+  data = choice_set_500,
+  random = list(~ 1 | journal_pair)  # Random intercepts per journal pair
+)
+
+models[[10]] <- mclogit(
+  cbind(chosen, id) ~ start_z + start_z:start_sender_z + 
+    editors_log_z + editors_log_z:editors_sender_log_z + 
+    politics + minorities + religion + music +
+    btw_politics + btw_religion +
+    politics_moscow + politics_leningrad,
   data = choice_set_100,
   random = list(~ 1 | journal_pair)  # Random intercepts per journal pair
 )
 
 # Models' labels
 lbs <- c(
-  '(1) Basic', '(2) Editors interaction',
+  '(1) Distance & novelty', '(2) Editorial size',
   '(3) Themes', '(4) Thematic homophily',
-  '(5) Choice set <= 500km', '(6) Choice set <= 250km', '(7) Choise set <= 100km',
-  '(8) Choise set <= 100km (REs by journal pair)')
+  '(5) Politics x Moscow/Leningrad','(6) Between Politics x Moscow/Leningrad',
+  '(7) Choice set <= 500km','(8) Choise set <= 100km',
+  '(9) Choise set <= 500km (REs by journal pair)','(10) Choise set <= 100km (REs by journal pair)')
 
 # View models
-sjPlot::tab_model(models[1:8],
-                  show.se=TRUE,show.ci=FALSE,digits=2,
-                  dv.labels=lbs)
-
-# ============================================
-# 4. IN MOSCOW AND LENINGRAD ----
-# ============================================
-
-# The base formula for Moscow
-formula_moscow <- chosen ~ editors_cat +
-  politics + minorities + religion + music +
-  btw_politics
-
-# Loop to estimate models and append to the list
-for (i in 1:length(reduced_sets)) {
-  models[[8 + i]] <- clogit(
-    formula_moscow,
-    data = reduced_sets[[i]][moscow_sender == 'Moscow'])
-}
-
-models[[12]] <- mclogit(cbind(chosen, id) ~ editors_cat +
-                          politics + minorities + religion + music +
-                          btw_politics,
-                        data = choice_set_100[moscow_sender == 'Moscow'],
-                        random = list(~ 1 | journal_pair))
-
-# The base formula for Leningrad (no minorities)
-formula_leningrad <- chosen ~ editors_cat +
-  politics + religion + music +
-  btw_politics + btw_religion
-
-# Loop to estimate models and append to the list
-for (i in 1:length(reduced_sets)) {
-  models[[12 + i]] <- clogit(
-    formula_leningrad,
-    data = reduced_sets[[i]][leningrad_sender == 'Leningrad'])
-}
-
-models[[16]] <- mclogit(cbind(chosen, id) ~ editors_cat +
-                          politics + religion + music +
-                          btw_politics + btw_religion,
-                        data = choice_set_100[leningrad_sender == 'Leningrad'],
-                        random = list(~ 1 | journal_pair))
-
-# Models' labels
-lbs <- c(
-  'Choice set <= 500km', 'Choice set <= 250km', 
-  'Choise set <= 100km', 'Choise set <= 100km (REs per journal pair)')
-
-# Moscow
-sjPlot::tab_model(models[9:12],
-                  show.se=TRUE,show.ci=FALSE,digits=2,
-                  dv.labels=lbs)
-# Leningrad
-sjPlot::tab_model(models[13:16],
+sjPlot::tab_model(models,
                   show.se=TRUE,show.ci=FALSE,digits=2,
                   dv.labels=lbs)
 
