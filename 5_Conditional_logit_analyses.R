@@ -13,6 +13,7 @@ library(survival) # for conditional logit models
 library(mclogit) # for random-effects conditional logit models
 library(brms) # for Bayesian estimation
 library(sjPlot) # for model visualization
+library(ggpubr) # for plotting reasons
 
 # Clean the environment
 rm(list = ls())
@@ -516,14 +517,13 @@ for(i in seq_along(choice_sets)){  # Changed from choice_set to choice_sets
          politics + minorities + religion + music +
          politics_leningrad + politics_moscow +
          btw_politics + btw_religion +
-         #btw_politics_leningrad + btw_politics_moscow +
          (1 | id) + (1 | editor) + (1 | journal_pair)),
     family = bernoulli(link = "logit"),
     prior = my_priors,
     cores = parallel::detectCores(),
-    chains = 4, 
-    iter = 2000, 
-    warmup = 2000,
+    chains = 8, # increase later to 8
+    iter = 5000, # increase to 5000
+    warmup = 2000, # increase to 2000
     data = choice_sets[[i]],
     seed = 0708
   )
@@ -647,7 +647,7 @@ for(i in 1:3) {
 }
 
 # Add subtitles and axis labels
-plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('Active journals')),
+plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('Active journals (all)')),
                                 x = "Posteriors (89% and 95% CI)")
 plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('Active journals (500km radius)')),
                                 x = "Posteriors (89% and 95% CI)")
