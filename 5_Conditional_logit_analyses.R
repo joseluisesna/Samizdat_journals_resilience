@@ -311,30 +311,6 @@ print(choice_set[, .(
   btw_music = mean(btw_music)
 )])
 
-# ============================================
-# 9. ALTERNATIVE CHOICE SET CONDITIONED ON DISTANCE ----
-# ============================================
-
-# Makes sense to eliminate options far away
-choice_set_500 <- choice_set %>%
-  filter(chosen == 1 | distance <= 500) %>% # journals in a radius of 500 km
-  as.data.table(.)
-
-choice_set_100 <- choice_set %>%
-  filter(chosen == 1 | distance <= 100) %>% # journals in a radius of 100 km
-  as.data.table(.)
-
-# How many options per journal we have??
-large_cs <- choice_set %>% group_by(id) %>% summarise(N = n())
-cs_500 <- choice_set_500 %>% group_by(id) %>% summarise(N = n())
-setnames(cs_500, c('id', 'N_500'))
-cs_100 <- choice_set_100 %>% group_by(id) %>% summarise(N = n())
-setnames(cs_100, c('id', 'N_100'))
-
-list_of_dfs <- list(large_cs, cs_500, cs_100)
-final_df <- Reduce(function(x, y) inner_join(x, y, by = 'id'), list_of_dfs)
-head(final_df,20) # see result
-
 ################################################################################
 
 # CONDITIONAL LOGIT MODELS ----
@@ -347,14 +323,14 @@ models <- list()
 # ============================================
 
 models[[1]] <- clogit(
-  chosen ~ distance_cat + start_z + start_z:start_sender_z +
+  chosen ~ distance_log_z + start_z + start_z:start_sender_z +
     strata(id),
   data = choice_set
 )
 
 # Editors
 models[[2]] <- clogit(
-  chosen ~ distance_cat + start_z + start_z:start_sender_z +
+  chosen ~ distance_log_z + start_z + start_z:start_sender_z +
     editors_log_z + editors_log_z:editors_sender_log_z + 
     strata(id),
   data = choice_set
@@ -362,110 +338,145 @@ models[[2]] <- clogit(
 
 # Thematic focus
 models[[3]] <- clogit(
-  chosen ~ distance_cat + start_z + start_z:start_sender_z + 
+  chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
     editors_log_z + editors_log_z:editors_sender_log_z + 
     politics + minorities + religion + music +
-    strata(id),
-  data = choice_set
-)
-
-# Thematic homophily
-models[[4]] <- clogit(
-  chosen ~ distance_cat + start_z + start_z:start_sender_z + 
-    editors_log_z + editors_log_z:editors_sender_log_z + 
-    politics + minorities + religion + music +
-    btw_politics + btw_religion + # btw_minorites or btw_music cannot be estimated
     strata(id),
   data = choice_set
 )
 
 # Differences in Moscow/Leningrad
+models[[4]] <- clogit(
+  chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
+    editors_log_z + editors_log_z:editors_sender_log_z + 
+    politics + minorities + religion + music +
+    politics_leningrad + politics_moscow +
+    strata(id),
+  data = choice_set
+)
+
+# Thematic homophily
 models[[5]] <- clogit(
-  chosen ~ distance_cat + start_z + start_z:start_sender_z + 
+  chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
     editors_log_z + editors_log_z:editors_sender_log_z + 
     politics + minorities + religion + music +
-    btw_politics + btw_religion +
-    politics_moscow + politics_leningrad +
+    politics_leningrad + politics_moscow +
+    btw_politics + btw_religion + # btw_minorites or btw_music cannot be estimated
     strata(id),
   data = choice_set
 )
-
+# Differences in homophily Moscow/Leningrad
 models[[6]] <- clogit(
-  chosen ~ distance_cat + start_z + start_z:start_sender_z + 
+  chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
     editors_log_z + editors_log_z:editors_sender_log_z + 
     politics + minorities + religion + music +
+    politics_leningrad + politics_moscow +
     btw_politics + btw_religion +
-    politics_moscow + politics_leningrad +
-    btw_politics_moscow + btw_politics_leningrad +
+    btw_politics_leningrad + btw_politics_moscow +
     strata(id),
   data = choice_set
 )
 
-# ============================================
-# 2. REDUCED CHOICE SET ----
-# ============================================
+# Models' labels
+lbs <- c(
+  '(1) Distance & novelty', 
+  '(2) Editorial size',
+  '(3) Themes', 
+  '(4) Politics x Moscow/Leningrad',
+  '(5) Thematic homophily',
+  '(6) Between Politics x Moscow/Leningrad')
 
-models[[7]] <- clogit(
-  chosen ~ distance_cat + start_z + start_z:start_sender_z + 
-    editors_log_z + editors_log_z:editors_sender_log_z + 
-    politics + minorities + religion + music +
-    btw_politics + btw_religion +
-    politics_moscow + politics_leningrad +
-    strata(id),
-  data = choice_set_500
-)
-
-models[[8]] <- clogit(
-  chosen ~ start_z + start_z:start_sender_z + 
-    editors_log_z + editors_log_z:editors_sender_log_z + 
-    politics + minorities + religion + music +
-    btw_politics + btw_religion +
-    politics_moscow + politics_leningrad +    
-    strata(id),
-  data = choice_set_100
-)
+# View models
+sjPlot::tab_model(models,
+                  show.se=TRUE,show.ci=FALSE,digits=2,
+                  dv.labels=lbs)
 
 # ============================================
-# 3. RANDOM EFFECT ----
+# 2. ALTERNATIVE CHOICE SET CONDITIONED ON DISTANCE ----
+# ============================================
+
+# Makes sense to eliminate options far away
+choice_set_500 <- choice_set %>% 
+  filter(id %in% choice_set[chosen == 1 & distance <= 500, id]) %>% # remove moves beyond 500 km
+  filter(distance <= 500) %>% # journals in a radius of 500 km
+  as.data.table(.)
+choice_set_100 <- choice_set %>%
+  filter(id %in% choice_set[chosen == 1 & distance <= 100, id]) %>% # remove moves beyond 100 km
+  filter(distance <= 100) %>% # journals in a radius of 100 km
+  as.data.table(.)
+
+# How many options per journal we have??
+large_cs <- choice_set %>% group_by(id) %>% summarise(N = n())
+cs_500 <- choice_set_500 %>% group_by(id) %>% summarise(N = n())
+setnames(cs_500, c('id', 'N_500'))
+cs_100 <- choice_set_100 %>% group_by(id) %>% summarise(N = n())
+setnames(cs_100, c('id', 'N_100'))
+
+list_of_dfs <- list(large_cs, cs_500, cs_100)
+final_df <- Reduce(function(x, y) left_join(x, y, by = 'id'), list_of_dfs)
+head(final_df,20) # see result
+
+# ============================================
+# 3. RANDOM EFFECT INDICATOR PER JOURNAL PAIR ----
 # ============================================
 
 # Using random terms
 # Random intercepts per editor (~ 1 | editor) do not work!!
 # Create undirected pair identifier (alphabetically sorted)
 choice_set_500[, journal_pair := paste(pmin(sender, receiver_option), 
-                                       pmax(sender, receiver_option), 
-                                       sep='-')]
+                                       pmax(sender, receiver_option))]
 choice_set_100[, journal_pair := paste(pmin(sender, receiver_option), 
-                                       pmax(sender, receiver_option), 
-                                       sep='-')]
+                                       pmax(sender, receiver_option))]
 
-models[[9]] <- mclogit(
-  cbind(chosen, id) ~ distance_cat + start_z + start_z:start_sender_z + 
-    editors_log_z + editors_log_z:editors_sender_log_z + 
-    politics + minorities + religion + music +
-    btw_politics + btw_religion +
-    politics_moscow + politics_leningrad,
+# Formulas
+full_formula <- chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
+  editors_log_z + editors_log_z:editors_sender_log_z + 
+  politics + minorities + religion + music +
+  politics_leningrad + politics_moscow +
+  btw_politics + btw_religion +
+  strata(id)
+
+# With random effects
+formula_re <- cbind(chosen, id) ~ distance_log_z + start_z + start_z:start_sender_z + 
+  editors_log_z + editors_log_z:editors_sender_log_z + 
+  politics + minorities + religion + music +
+  politics_leningrad + politics_moscow +
+  btw_politics + btw_religion
+
+# ============================================
+# 4. MODELS WITH REDUCED CHOICE SET AND RANDOM EFFECTS ----
+# ============================================
+
+# 2.1) <= 500 KM radius
+models[[6]] <- clogit(
+  formula = full_formula,
+  data = choice_set_500
+)
+
+models[[7]] <- mclogit(
+  formula = formula_re,
   data = choice_set_500,
   random = list(~ 1 | journal_pair)  # Random intercepts per journal pair
 )
 
-models[[10]] <- mclogit(
-  cbind(chosen, id) ~ start_z + start_z:start_sender_z + 
-    editors_log_z + editors_log_z:editors_sender_log_z + 
-    politics + minorities + religion + music +
-    btw_politics + btw_religion +
-    politics_moscow + politics_leningrad,
-  data = choice_set_100,
+# 2.2) <= 100 KM radius
+models[[8]] <- clogit(
+  formula = full_formula,
+  data = choice_set_100
+)
+
+models[[9]] <- mclogit(
+  formula = formula_re,
+  data = choice_set_500,
   random = list(~ 1 | journal_pair)  # Random intercepts per journal pair
 )
 
 # Models' labels
-lbs <- c(
-  '(1) Distance & novelty', '(2) Editorial size',
-  '(3) Themes', '(4) Thematic homophily',
-  '(5) Politics x Moscow/Leningrad','(6) Between Politics x Moscow/Leningrad',
-  '(7) Choice set <= 500km','(8) Choise set <= 100km',
-  '(9) Choise set <= 500km (REs by journal pair)','(10) Choise set <= 100km (REs by journal pair)')
+lbs <- c(lbs[-6],
+         '(6) Choice set <= 500km',
+         '(7) Choise set <= 500km (RE)',
+         '(8) Choise set <= 100km',
+         '(9) Choise set <= 100km (RE)')
 
 # View models
 sjPlot::tab_model(models,
