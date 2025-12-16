@@ -2,7 +2,7 @@
 ## SAMIZDAT PROJECT
 ## (5) CONDITIONAL LOGIT MODELS
 ## R script written by Jose Luis Estevez (University of Helsinki)
-## Date: Dec 14th, 2025
+## Date: Dec 16th, 2025
 ################################################################################
 
 # R PACKAGES REQUIRED
@@ -11,12 +11,18 @@ library(igraph)
 library(geosphere) # for geographic distances
 library(survival) # for conditional logit models
 library(mclogit) # for random-effects conditional logit models
+library(brms) # for Bayesian estimation
+library(sjPlot) # for model visualization
 
 # Clean the environment
 rm(list = ls())
 
 # Load data
 load('data/data5_samizdat_periodicals.RData')
+
+# Set theme for plots 
+source('0_Samizdat_theme.R')
+theme_set(theme_paper)
 
 ################################################################################
 
@@ -423,6 +429,8 @@ head(final_df,20) # see result
 # Using random terms
 # Random intercepts per editor (~ 1 | editor) do not work!!
 # Create undirected pair identifier (alphabetically sorted)
+choice_set[, journal_pair := paste(pmin(sender, receiver_option), 
+                                       pmax(sender, receiver_option))]
 choice_set_500[, journal_pair := paste(pmin(sender, receiver_option), 
                                        pmax(sender, receiver_option))]
 choice_set_100[, journal_pair := paste(pmin(sender, receiver_option), 
@@ -485,36 +493,175 @@ sjPlot::tab_model(models,
 
 ################################################################################
 
-# (MOBILITY) TIES FOR NETWORK ANALYSIS ----
+# BAYESIAN MULTILEVEL LOGIT MODELS ----
 
-# Now turn this into a new network and repeat ERGMs
-mtx <-  matrix(0, 
-               nrow = nrow(periodicals), 
-               ncol = nrow(periodicals), 
-               dimnames = list(periodicals$id, periodicals$id))
+# ============================================
+# 1. FIT THE MODELS ----
+# ============================================
 
-for(i in 1:nrow(moves)){
-  j <- moves[i, sender]
-  k <- moves[i, receiver]
-  #mtx[j,k] <- mtx[j,k] + 1 # activate if weighted version instead
-  mtx[j,k] <- 1
+# Priors
+fixed_effects_prior <- set_prior("normal(0, 2)", class = "b")
+random_effects_prior <- set_prior("student_t(3, 0, 1)", class = "sd")
+my_priors <- c(fixed_effects_prior, random_effects_prior)
+
+# The three choice sets (all, <=500km, <=100km)
+choice_sets <- list(choice_set, choice_set_500, choice_set_100)
+
+# Fit the model
+bayes_models <- list()
+for(i in seq_along(choice_sets)){  # Changed from choice_set to choice_sets
+  bayes_models[[i]] <- brm(
+    bf(chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
+         editors_log_z + editors_log_z:editors_sender_log_z + 
+         politics + minorities + religion + music +
+         politics_leningrad + politics_moscow +
+         btw_politics + btw_religion +
+         #btw_politics_leningrad + btw_politics_moscow +
+         (1 | id) + (1 | editor) + (1 | journal_pair)),
+    family = bernoulli(link = "logit"),
+    prior = my_priors,
+    cores = parallel::detectCores(),
+    chains = 4, 
+    iter = 2000, 
+    warmup = 2000,
+    data = choice_sets[[i]],
+    seed = 0708
+  )
 }
 
-move_graph <- graph_from_adjacency_matrix(mtx)
+# Save results
+saveRDS(bayes_models, "bayes_logit_models.rds") # save the models
 
+# ============================================
+# 2. VISUALIZE THE RESULTS ----
+# ============================================
 
-# Add location data and dates
-all(V(move_graph)$name == periodicals$id) # check it matches
-V(move_graph)$locs <- periodicals$geogr
-V(move_graph)$start <- gsub("^\\d{2}", "", as.character(periodicals$start))
-V(move_graph)$coverage <- paste(gsub("^\\d{2}", "", as.character(periodicals$start)),
-                                ifelse(is.na(periodicals$end),'',gsub("^\\d{2}", "", as.character(periodicals$end))),
-                                sep='-')
-V(move_graph)$size <- periodicals$editors # size (number of editors)
-V(move_graph)$pols <- ifelse(periodicals$politics == 'Rights/Politics','Yes','No') 
-V(move_graph)$mino <- ifelse(periodicals$minorities == 'Minorities','Yes','No') 
-V(move_graph)$reli <- ifelse(periodicals$religion == 'Religion/Philosophy','Yes','No') 
-V(move_graph)$music <- ifelse(periodicals$music == 'Music','Yes','No') 
-move_graph
+# Plot results
+sjPlot::tab_model(bayes_models,
+                  show.se=TRUE,show.ci=FALSE,digits=2)
+
+# Function to visualize results
+plot_colored_intervals <- function(fixef, new_names, exclude_intercept = TRUE) {
+  # Compute intervals on the log-odds scale (no transformation)
+  intervals_data <- bayesplot::mcmc_intervals_data(
+    fixef,
+    prob = 0.89, prob_outer = 0.95,
+    point_est = "mean"
+  )
+  
+  # Exponentiate to odds ratios for plotting and color determination
+  intervals_data$ll <- exp(intervals_data$ll)
+  intervals_data$l <- exp(intervals_data$l)
+  intervals_data$m <- exp(intervals_data$m)
+  intervals_data$h <- exp(intervals_data$h)
+  intervals_data$hh <- exp(intervals_data$hh)
+  
+  # Optionally exclude intercept
+  if (exclude_intercept) {
+    intervals_data <- intervals_data[!grepl("Intercept", intervals_data$parameter), ]
+    new_names <- new_names[!grepl("Intercept", new_names$comp_names), ]
+  }
+  
+  # Determine colors based on 89% interval position (around 1 for odds ratios)
+  intervals_data$color <- ifelse(intervals_data$l < 1 & intervals_data$h < 1, "red",
+                                 ifelse(intervals_data$l > 1 & intervals_data$h > 1, "blue", "darkgray"))
+  
+  # Create the plot
+  plot <- ggplot(intervals_data) +
+    geom_segment(
+      aes(x = ll, xend = hh, y = parameter, yend = parameter, color = color),
+      linewidth = 0.5
+    ) +
+    geom_segment(
+      aes(x = l, xend = h, y = parameter, yend = parameter, color = color),
+      linewidth = 2, alpha = 3/4
+    ) +
+    geom_vline(xintercept = 1, linetype = "dashed") + # line at one instead of 0
+    geom_point(
+      aes(x = m, y = parameter, color = color), 
+      size = 3
+    ) +
+    # Label with background box
+    geom_label(
+      aes(x = m, y = parameter, label = round(m, 2), 
+          color = ifelse(intervals_data$l < 1 & intervals_data$h < 1, "red",
+                         ifelse(intervals_data$l > 1 & intervals_data$h > 1, "blue", "grey10"))),
+      size = 2.5,
+      family = 'serif',
+      fill = "white",
+      label.padding = unit(0.15, "lines"),
+      label.size = 0.2,
+      alpha = 0.8
+    ) +
+    scale_color_identity() +
+    scale_y_discrete(
+      limits = rev(new_names$comp_names),
+      labels = rev(new_names$names)
+    ) +
+    labs(x = "Odds Ratio", y = NULL) +
+    scale_x_log10() +
+    theme_paper
+  
+  return(plot)
+}
+
+# Loop through all three models
+plots <- list()
+for(i in 1:3) {
+  # Extract variables
+  all_vars <- variables(bayes_models[[i]])
+  b_vars <- grep("^b_", all_vars, value = TRUE)
+  fixef_samples <- as.matrix(bayes_models[[i]], variable = b_vars)
+  
+  # Reorder columns
+  fixef_samples <- fixef_samples[, c(1, 2, 3, 13, 4, 14, 5:12)]
+  
+  # Create labels
+  new_names <- data.frame(
+    comp_names = colnames(fixef_samples),
+    names = c("Intercept",
+              "Distance in km (log)", 
+              "Start year",
+              "Start year × Start year (sending journal)",
+              "Editors (log)",
+              "Editors (log) x Editors (log) (sending journal)",
+              "Rights/Politics",
+              "Minorities",
+              "Religion/Philosophy",
+              "Music",
+              "Rights/Politics x Leningrad (sending journal)",
+              "Rights/Politics x Moscow (sending journal)",
+              "Between Rights/Politics",
+              "Between Religion/Philosophy")
+  )
+  
+  # Create plot
+  plots[[i]] <- plot_colored_intervals(fixef_samples, new_names = new_names)
+  
+  # Remove y-axis labels for plots 2 and 3
+  if(i > 1) {
+    plots[[i]] <- plots[[i]] + 
+      theme(axis.text.y = element_blank(),
+            axis.ticks.y = element_blank())
+  }
+}
+
+# Add subtitles and axis labels
+plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('Active journals')),
+                                x = "Posteriors (89% and 95% CI)")
+plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('Active journals (500km radius)')),
+                                x = "Posteriors (89% and 95% CI)")
+plots[[3]] <- plots[[3]] + labs(subtitle = expression(bold('Active journals (100km radius)')),
+                                x = "Posteriors (89% and 95% CI)")
+
+# Export visualization
+tiff(filename="figures/Fig12.tiff",
+     width=24, height=12,units="cm", 
+     compression="lzw",bg="white",res=1000)
+ggarrange(plotlist = plots,
+          nrow = 1, ncol = 3,
+          common.legend = TRUE,
+          widths = c(2.15, 1, 1))  # First plot wider to accommodate labels
+dev.off()
 
 ################################################################################

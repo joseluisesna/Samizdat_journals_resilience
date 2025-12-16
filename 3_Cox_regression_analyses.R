@@ -18,7 +18,6 @@ library(performance) # for checking models' assumptions
 library(rstanarm);library(brms);library(bayesplot) # for Bayesian models
 library(parallel) # to use several cores
 library(posterior) # to extract posteriors
-library(emmeans) # for p-values at different values of numeric variables
 
 # Clean the environment
 rm(list = ls())
@@ -29,9 +28,6 @@ load('data/data5_samizdat_periodicals.RData')
 # Set theme for plots 
 source('0_Samizdat_theme.R')
 theme_set(theme_paper)
-
-# Set emm options
-emm_options(rg.limit = 120000)
 
 ################################################################################
 
@@ -646,10 +642,22 @@ plot_colored_intervals <- function(fixef, new_names) {
       aes(x = l, xend = h, y = parameter, yend = parameter, color = color),
       linewidth = 2, alpha = 3/4
     ) +
-    # Point estimate
+    geom_vline(xintercept = 1, linetype = "dashed") + # line at one instead of 0
     geom_point(
       aes(x = m, y = parameter, color = color), 
       size = 3
+    ) +
+    # Label with background box
+    geom_label(
+      aes(x = m, y = parameter, label = round(m, 2), 
+          color = ifelse(intervals_data$l < 1 & intervals_data$h < 1, "red",
+                         ifelse(intervals_data$l > 1 & intervals_data$h > 1, "blue", "grey10"))),
+      size = 2.5,
+      family = 'serif',
+      fill = "white",
+      label.padding = unit(0.15, "lines"),
+      label.size = 0.2,
+      alpha = 0.8
     ) +
     scale_color_identity() +  # Use colors directly from the data
     scale_y_discrete(
@@ -658,7 +666,6 @@ plot_colored_intervals <- function(fixef, new_names) {
     ) +
     labs(x = NULL, y = NULL) +
     scale_x_log10() + # exponentiate coeff
-    geom_vline(xintercept = 1, linetype = "dashed") + # line at one instead of 0
     theme_paper
   
   return(plot)
@@ -686,7 +693,7 @@ m6 <- fit_stan_surv(time_vars, repression_vars, location_vars[3], subject_vars,
 
 # Save results
 models <- list(m1, m2, m3, m4, m5, m6)
-saveRDS(models, "bayes_cox_models2.rds") # save the models
+saveRDS(models, "bayes_cox_models.rds") # save the models
 
 # Visualize the results
 # Names of the coefficients to be displayed
