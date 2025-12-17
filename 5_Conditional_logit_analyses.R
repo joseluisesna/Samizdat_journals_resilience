@@ -7,10 +7,12 @@
 
 # R PACKAGES REQUIRED
 library(data.table);library(tidyverse);library(dplyr) # for data wrangling
+library(modelsummary);library(ggstatsplot);library(sjPlot) # for summarizing data
 library(igraph)
 library(geosphere) # for geographic distances
 library(survival) # for conditional logit models
 library(mclogit) # for random-effects conditional logit models
+library(lme4) # for multi-level version
 library(brms) # for Bayesian estimation
 library(sjPlot) # for model visualization
 library(ggpubr) # for plotting reasons
@@ -125,7 +127,6 @@ moves[,id := 1:nrow(moves)]
 # Some descriptives
 nrow(moves) # 133 moves
 moves[,table(table(editor))] # Mostly one move per editor
-
 
 # ============================================
 # 3. CREATE CHOICE SET ----
@@ -249,13 +250,22 @@ choice_set[, `:=`(
   btw_politics = as.integer(politics_sender == '1' & politics == '1'),
   btw_minorities = as.integer(minorities_sender == '1' & minorities == '1'),
   btw_religion = as.integer(religion_sender == '1' & religion == '1'),
-  btw_music = as.integer(music_sender == '1' & music == '1'),
-  # Politics in Moscow and Leningrad
-  politics_moscow = as.integer(moscow_sender == 'Moscow' & politics == '1'),
-  politics_leningrad = as.integer(leningrad_sender == 'Leningrad' & politics == '1'),
+  btw_music = as.integer(music_sender == '1' & music == '1')
+)]
+
+# In Moscow and Leningrad
+choice_set[, `:=`(
+  in_leningrad = as.integer(leningrad_sender == 'Leningrad' & leningrad == 'Leningrad'),
+  in_moscow = as.integer(moscow_sender == 'Moscow' & moscow_sender == 'Moscow')
+)]
+
+# Politics Moscow and Leningrad
+choice_set[, `:=`(
+  politics_leningrad = as.integer(in_leningrad == 1 & politics == '1'),
+  politics_moscow = as.integer(in_moscow == 1 & politics == '1'),
   # Between politics in Moscow and Leningrad
-  btw_politics_moscow = as.integer(moscow_sender == 'Moscow' & politics_sender == '1' & politics == '1'),
-  btw_politics_leningrad = as.integer(leningrad_sender == 'Leningrad' & politics_sender == '1' & politics == '1')
+  btw_politics_leningrad = as.integer(in_leningrad == 1 & btw_politics == 1),
+  btw_politics_moscow = as.integer(in_moscow == 1 & btw_politics == 1)
 )]
 
 # ============================================
@@ -320,6 +330,84 @@ print(choice_set[, .(
 
 ################################################################################
 
+# UNI AND BIVARIATE DESCRIPTIVES ----
+
+# Turn variables into factors
+choice_set <- choice_set %>%
+  mutate(chosen_cat = as.factor(chosen),
+         btw_politics_cat = as.factor(btw_politics),
+         btw_minorities_cat = as.factor(btw_minorities),
+         btw_religion_cat = as.factor(btw_religion),
+         btw_music_cat = as.factor(btw_music),
+         in_leningrad_cat = as.factor(in_leningrad),
+         in_moscow_cat = as.factor(in_moscow),
+         politics_leningrad_cat = as.factor(politics_leningrad),
+         politics_moscow_cat = as.factor(politics_moscow),
+         btw_politics_leningrad_cat = as.factor(btw_politics_leningrad),
+         btw_politics_moscow_cat = as.factor(btw_politics_moscow),
+         start_int = start_z * start_sender_z,
+         editors_log_int = editors_log_z * editors_sender_log_z)
+
+# Summary statistic of actual movements
+datasummary_skim(choice_set[chosen == '1',.(distance, start, start_int,
+                                            editors, editors_log_int,
+                                            politics, minorities, religion, music,
+                                            btw_politics_cat, btw_minorities_cat, 
+                                            btw_religion_cat, btw_music_cat,
+                                            in_leningrad_cat, in_moscow_cat,
+                                            politics_leningrad_cat,politics_moscow_cat,
+                                            btw_politics_leningrad_cat,btw_politics_moscow_cat)])
+
+# Summary statistic of whole choice set
+datasummary_skim(choice_set[,.(chosen_cat, distance, start, start_int,
+                               editors, editors_log_int,
+                               politics, minorities, religion, music,
+                               btw_politics_cat, btw_minorities_cat, 
+                               btw_religion_cat, btw_music_cat,
+                               in_leningrad_cat, in_moscow_cat,
+                               politics_leningrad_cat,politics_moscow_cat,
+                               btw_politics_leningrad_cat,btw_politics_moscow_cat)])
+
+# Bivariate descriptive
+p1 <- ggcorrmat(
+  data = choice_set %>% 
+    dplyr::select(chosen, distance_log_z, start_z, start_int,
+                  editors_log_z, editors_log_int,
+                  politics, minorities, religion, music,
+                  btw_politics, 
+                  in_leningrad,in_moscow,
+                  politics_leningrad,politics_moscow,
+                  btw_politics_leningrad, btw_politics_moscow) %>%
+    mutate(across(everything(), as.numeric)) %>%
+    as.data.table(.),
+  type='parametric',
+  matrix.type = "lower",
+  colors = c("red","white","royalblue"),
+  ggtheme = theme_paper
+)
+
+# Add labels
+lbs <- c("Journal choice","Distance in km (ln)", 
+         "Start year", "Start year x Start year (previous journal)",
+         "Editors (ln)", "Editors (ln) x Editors (previous journal) (ln)",
+         "Rights/Politics", "Minorities", "Religion/Philosophy", "Music",
+         "Between Rights/Politics",
+         "In Leningrad","In Moscow",
+         "Rights/Politics in Leningrad","Rights/Politics in Moscow",
+         "Between Rights/Politics in Leningrad","Between Rights/Politics in Moscow")
+
+tiff(filename="figures/Fig12.tiff",
+     width=20, height=20,units="cm", 
+     compression="lzw",bg="white",res=1000)
+p1 + theme(legend.position = c(0.15,0.75),
+           axis.text.y = element_text(size = 10),
+           axis.text.x = element_text(size = 10)) +
+  scale_x_discrete(labels = lbs[-1]) +
+  scale_y_discrete(labels = lbs[-length(lbs)])
+dev.off()
+
+################################################################################
+
 # CONDITIONAL LOGIT MODELS ----
 
 # Object
@@ -330,55 +418,57 @@ models <- list()
 # ============================================
 
 models[[1]] <- clogit(
-  chosen ~ distance_log_z + start_z + start_z:start_sender_z +
+  chosen ~ distance_log_z + start_z + start_int +
     strata(id),
   data = choice_set
 )
 
 # Editors
 models[[2]] <- clogit(
-  chosen ~ distance_log_z + start_z + start_z:start_sender_z +
-    editors_log_z + editors_log_z:editors_sender_log_z + 
+  chosen ~ distance_log_z + start_z + start_int +
+    editors_log_z + editors_log_int + 
     strata(id),
   data = choice_set
 )
 
 # Thematic focus
 models[[3]] <- clogit(
-  chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
-    editors_log_z + editors_log_z:editors_sender_log_z + 
+  chosen ~ distance_log_z + start_z + start_int +
+    editors_log_z + editors_log_int +
     politics + minorities + religion + music +
-    strata(id),
-  data = choice_set
-)
-
-# Differences in Moscow/Leningrad
-models[[4]] <- clogit(
-  chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
-    editors_log_z + editors_log_z:editors_sender_log_z + 
-    politics + minorities + religion + music +
-    politics_leningrad + politics_moscow +
     strata(id),
   data = choice_set
 )
 
 # Thematic homophily
-models[[5]] <- clogit(
-  chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
-    editors_log_z + editors_log_z:editors_sender_log_z + 
+models[[4]] <- clogit(
+  chosen ~ distance_log_z + start_z + start_int +
+    editors_log_z + editors_log_int +
     politics + minorities + religion + music +
-    politics_leningrad + politics_moscow +
-    btw_politics + btw_religion + # btw_minorites or btw_music cannot be estimated
+    btw_politics +
     strata(id),
   data = choice_set
 )
+
+# Differences in Moscow/Leningrad
+models[[5]] <- clogit(
+  chosen ~ distance_log_z + start_z + start_int +
+    editors_log_z + editors_log_int +
+    politics + minorities + religion + music +
+    btw_politics +
+    #in_lenigrad + in_moscow + this cannot be estimated with stratification
+    politics_leningrad + politics_moscow +
+    strata(id),
+  data = choice_set
+)
+
 # Differences in homophily Moscow/Leningrad
 models[[6]] <- clogit(
-  chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
-    editors_log_z + editors_log_z:editors_sender_log_z + 
+  chosen ~ distance_log_z + start_z + start_int +
+    editors_log_z + editors_log_int +
     politics + minorities + religion + music +
+    btw_politics + 
     politics_leningrad + politics_moscow +
-    btw_politics + btw_religion +
     btw_politics_leningrad + btw_politics_moscow +
     strata(id),
   data = choice_set
@@ -389,8 +479,8 @@ lbs <- c(
   '(1) Distance & novelty', 
   '(2) Editorial size',
   '(3) Themes', 
-  '(4) Politics x Moscow/Leningrad',
-  '(5) Thematic homophily',
+  '(4) Thematic homophily',
+  '(5) Politics x Moscow/Leningrad',
   '(6) Between Politics x Moscow/Leningrad')
 
 # View models
@@ -404,12 +494,13 @@ sjPlot::tab_model(models,
 
 # Makes sense to eliminate options far away
 choice_set_500 <- choice_set %>% 
-  filter(id %in% choice_set[chosen == 1 & distance <= 500, id]) %>% # remove moves beyond 500 km
-  filter(distance <= 500) %>% # journals in a radius of 500 km
+  filter(id %in% choice_set[chosen == 1 & (in_leningrad | in_moscow | distance <= 500), id]) %>% # remove moves beyond 500 km
+  filter(in_leningrad | in_moscow | distance <= 500) %>% # journals in a radius of 500 km
   as.data.table(.)
-choice_set_100 <- choice_set %>%
-  filter(id %in% choice_set[chosen == 1 & distance <= 100, id]) %>% # remove moves beyond 100 km
-  filter(distance <= 100) %>% # journals in a radius of 100 km
+
+choice_set_100 <- choice_set %>% 
+  filter(id %in% choice_set[chosen == 1 & (in_leningrad | in_moscow | distance <= 100), id]) %>% # remove moves beyond 100 km
+  filter(in_leningrad | in_moscow | distance <= 100) %>% # journals in a radius of 100 km
   as.data.table(.)
 
 # How many options per journal we have??
@@ -428,19 +519,19 @@ head(final_df,20) # see result
 # ============================================
 
 # Without random effects
-full_formula <- chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
-  editors_log_z + editors_log_z:editors_sender_log_z + 
+full_formula <- chosen ~ distance_log_z + start_z + start_int +
+  editors_log_z + editors_log_int +
   politics + minorities + religion + music +
+  btw_politics + 
   politics_leningrad + politics_moscow +
-  btw_politics + btw_religion +
   strata(id)
 
 # With random effects
-formula_re <- cbind(chosen, id) ~ distance_log_z + start_z + start_z:start_sender_z + 
-  editors_log_z + editors_log_z:editors_sender_log_z + 
+formula_re <- cbind(chosen, id) ~ distance_log_z + start_z + start_int +
+  editors_log_z + editors_log_int +
   politics + minorities + religion + music +
-  politics_leningrad + politics_moscow +
-  btw_politics + btw_religion
+  btw_politics +
+  politics_leningrad + politics_moscow
 
 # ============================================
 # 4. MODELS WITH REDUCED CHOICE SET AND RANDOM EFFECTS ----
@@ -452,7 +543,8 @@ models[[6]] <- clogit(
   data = choice_set_500
 )
 
-# Random intercept per receiving journal (per editor does not work!)
+# Random intercept per receiving journal 
+# (random effects per editor do not work: insufficient within-choice variance)
 models[[7]] <- mclogit(
   formula = formula_re,
   data = choice_set_500,
@@ -485,6 +577,80 @@ sjPlot::tab_model(models,
 
 ################################################################################
 
+# MULTILEVEL MODELS ----
+
+# Define choice sets
+choice_sets <- list(
+  full = choice_set,
+  cs_500 = choice_set_500,
+  cs_100 = choice_set_100
+)
+
+# Define model formulas
+model_formulas <- list(
+  m1 = chosen ~ distance_log_z + 
+    start_z + start_int +
+    editors_log_z + editors_log_int + 
+    politics + minorities + religion + music +
+    btw_politics + 
+    (1 | id) + (1 | editor),
+  
+  m2 = chosen ~ distance_log_z + 
+    start_z + start_int +
+    editors_log_z + editors_log_int + 
+    politics + minorities + religion + music +
+    btw_politics + 
+    in_leningrad + in_moscow +
+    (1 | id) + (1 | editor),
+  
+  m3 = chosen ~ distance_log_z + 
+    start_z + start_int +
+    editors_log_z + editors_log_int + 
+    politics + minorities + religion + music +
+    btw_politics + 
+    in_leningrad + in_moscow +
+    politics_leningrad + politics_moscow +
+    (1 | id) + (1 | editor),
+  
+  m4 = chosen ~ distance_log_z + 
+    start_z + start_int +
+    editors_log_z + editors_log_int + 
+    politics + minorities + religion + music +
+    btw_politics + 
+    in_leningrad + in_moscow +
+    politics_leningrad + politics_moscow +
+    btw_politics_leningrad + btw_politics_moscow +
+    (1 | id) + (1 | editor)
+)
+
+# Fit all models on all choice sets
+ml_models <- list()
+
+for (cs_name in names(choice_sets)) {
+  for (model_name in names(model_formulas)) {
+    
+    cat(sprintf("Fitting %s on %s...\n", model_name, cs_name))
+    
+    ml_models[[paste(cs_name, model_name, sep = "_")]] <- 
+      glmer(model_formulas[[model_name]], 
+            data = choice_sets[[cs_name]], 
+            family = binomial(link = 'logit'))
+  }
+}
+
+# Define lables
+lbs <- rep(c("Choice set: All active journals",
+             "Choice set <= 500km",
+             "Choice set <= 100km"),
+           each = 4)
+
+# View models
+sjPlot::tab_model(ml_models,
+                  show.se=TRUE,show.ci=FALSE,digits=2,
+                  dv.labels=lbs)
+
+################################################################################
+
 # BAYESIAN MULTILEVEL LOGIT MODELS ----
 
 # ============================================
@@ -496,29 +662,61 @@ fixed_effects_prior <- set_prior("normal(0, 2)", class = "b")
 random_effects_prior <- set_prior("student_t(3, 0, 1)", class = "sd")
 my_priors <- c(fixed_effects_prior, random_effects_prior)
 
-# The three choice sets (all, <=500km, <=100km)
-choice_sets <- list(choice_set, choice_set_500, choice_set_100)
+# Define model formulas for Bayesian estimation
+bayes_formulas <- list(
+  m1 = bf(chosen ~ distance_log_z + 
+            start_z + start_int +
+            editors_log_z + editors_log_int + 
+            politics + minorities + religion + music +
+            btw_politics + 
+            (1 | id) + (1 | editor)),
+  
+  m2 = bf(chosen ~ distance_log_z + 
+            start_z + start_int +
+            editors_log_z + editors_log_int + 
+            politics + minorities + religion + music +
+            btw_politics + 
+            in_leningrad + in_moscow +
+            (1 | id) + (1 | editor)),
+  
+  m3 = bf(chosen ~ distance_log_z + 
+            start_z + start_int +
+            editors_log_z + editors_log_int + 
+            politics + minorities + religion + music +
+            btw_politics + 
+            in_leningrad + in_moscow +
+            politics_leningrad + politics_moscow +
+            (1 | id) + (1 | editor)),
+  
+  m4 = bf(chosen ~ distance_log_z + 
+            start_z + start_int +
+            editors_log_z + editors_log_int + 
+            politics + minorities + religion + music +
+            btw_politics + 
+            in_leningrad + in_moscow +
+            politics_leningrad + politics_moscow +
+            btw_politics_leningrad + btw_politics_moscow +
+            (1 | id) + (1 | editor))
+)
 
-# Fit the model
+# Fit all Bayesian models only on small choice set
 bayes_models <- list()
-for(i in seq_along(choice_sets)){  # Changed from choice_set to choice_sets
-  bayes_models[[i]] <- brm(
-    bf(chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
-         editors_log_z + editors_log_z:editors_sender_log_z + 
-         politics + minorities + religion + music +
-         politics_leningrad + politics_moscow +
-         btw_politics + btw_religion +
-         (1 | id) + # random intercept per move
-         (1 | editor)), # and random intercept per editor 
-    family = bernoulli(link = "logit"),
-    prior = my_priors,
-    cores = parallel::detectCores(),
-    chains = 8, 
-    iter = 2000,
-    warmup = 1000,
-    data = choice_sets[[i]],
-    seed = 0708
-  )
+
+for(model_name in names(bayes_formulas)) {
+  cat(sprintf("Fitting Bayesian %s on %s...\n", model_name, cs_name))
+  
+  bayes_models[[paste(cs_name, model_name, sep = "_")]] <- 
+    brm(
+      formula = bayes_formulas[[model_name]],
+      family = bernoulli(link = "logit"),
+      prior = my_priors,
+      cores = parallel::detectCores(),
+      chains = 8, 
+      iter = 2000,
+      warmup = 1000,
+      data = choice_set_100,
+      seed = 0708
+    )
 }
 
 # Save results
@@ -590,70 +788,73 @@ plot_colored_intervals <- function(fixef, new_names, exclude_intercept = TRUE) {
       limits = rev(new_names$comp_names),
       labels = rev(new_names$names)
     ) +
-    labs(x = "Odds Ratio", y = NULL) +
+    labs(x = "Posteriors (89% and 95% CI)", y = NULL) +
     scale_x_log10() +
     theme_paper
   
   return(plot)
 }
 
+# Visualize the results
+# Names of the coefficients to be displayed
+coeff_names <- c("Intercept",
+                 "Distance in km (ln)", 
+                 "Start year",
+                 "Start year × Start year (previous journal)",
+                 "Editors (ln)",
+                 "Editors (ln) x Editors (previous journal) (ln)",
+                 "Rights/Politics",
+                 "Minorities",
+                 "Religion/Philosophy",
+                 "Music",
+                 "Between Rights/Politics",
+                 "In Leningrad",
+                 "In Moscow",
+                 "Rights/Politics in Leningrad",
+                 "Rights/Politics in Moscow",
+                 "Between Rights/Politics in Leningrad",
+                 "Between Rights/Politics in Moscow")
+
+model_params <- list(
+  model1 = coeff_names[1:11],
+  model2 = coeff_names[1:13],
+  model3 = coeff_names[1:15],
+  model4 = coeff_names[1:17]
+)
+
 # Loop through all three models
 plots <- list()
-for(i in 1:3) {
+for(i in seq_along(bayes_models)) {
   # Extract variables
   all_vars <- variables(bayes_models[[i]])
   b_vars <- grep("^b_", all_vars, value = TRUE)
   fixef_samples <- as.matrix(bayes_models[[i]], variable = b_vars)
   
-  # Reorder columns
-  fixef_samples <- fixef_samples[, c(1, 2, 3, 13, 4, 14, 5:12)]
-  
   # Create labels
   new_names <- data.frame(
     comp_names = colnames(fixef_samples),
-    names = c("Intercept",
-              "Distance in km (ln)", 
-              "Start year",
-              "Start year × Start year (previous journal)",
-              "Editors (ln)",
-              "Editors (ln) x Editors (previous journal) (ln)",
-              "Rights/Politics",
-              "Minorities",
-              "Religion/Philosophy",
-              "Music",
-              "Rights/Politics x In Leningrad (previous journal)",
-              "Rights/Politics x In Moscow (previous journal)",
-              "Between Rights/Politics",
-              "Between Religion/Philosophy")
-  )
+    names = model_params[[i]])
   
   # Create plot
   plots[[i]] <- plot_colored_intervals(fixef_samples, new_names = new_names)
-  
-  # Remove y-axis labels for plots 2 and 3
-  if(i > 1) {
-    plots[[i]] <- plots[[i]] + 
-      theme(axis.text.y = element_blank(),
-            axis.ticks.y = element_blank())
-  }
 }
 
 # Add subtitles and axis labels
-plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('Active journals (all)')),
-                                x = "Posteriors (89% and 95% CI)")
-plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('Active journals (500km radius)')),
-                                x = "Posteriors (89% and 95% CI)")
-plots[[3]] <- plots[[3]] + labs(subtitle = expression(bold('Active journals (100km radius)')),
-                                x = "Posteriors (89% and 95% CI)")
+plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('Basic')),
+                                x = "")
+plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('Location')),
+                                x = "")
+plots[[3]] <- plots[[3]] + labs(subtitle = expression(bold('Right/Politics x Location')))
+plots[[4]] <- plots[[4]] + labs(subtitle = expression(bold('Between Right/Politics x Location')))
 
 # Export visualization
-tiff(filename="figures/Fig12.tiff",
-     width=24, height=8,units="cm", 
+tiff(filename="figures/Fig13.tiff",
+     width=24, height=16,units="cm", 
      compression="lzw",bg="white",res=1000)
 ggarrange(plotlist = plots,
-          nrow = 1, ncol = 3,
-          common.legend = TRUE,
-          widths = c(2.15, 1, 1))  # First plot wider to accommodate labels
+          nrow = 2, ncol = 2,
+          labels=LETTERS[1:6],
+          heights = c(0.8, 1)) 
 dev.off()
 
 ################################################################################
