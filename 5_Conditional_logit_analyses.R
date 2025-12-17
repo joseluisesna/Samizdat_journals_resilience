@@ -424,20 +424,10 @@ final_df <- Reduce(function(x, y) left_join(x, y, by = 'id'), list_of_dfs)
 head(final_df,20) # see result
 
 # ============================================
-# 3. RANDOM EFFECT INDICATOR PER JOURNAL PAIR ----
+# 3. FORMULAS ----
 # ============================================
 
-# Using random terms
-# Random intercepts per editor (~ 1 | editor) do not work!!
-# Create undirected pair identifier (alphabetically sorted)
-choice_set[, journal_pair := paste(pmin(sender, receiver_option), 
-                                       pmax(sender, receiver_option))]
-choice_set_500[, journal_pair := paste(pmin(sender, receiver_option), 
-                                       pmax(sender, receiver_option))]
-choice_set_100[, journal_pair := paste(pmin(sender, receiver_option), 
-                                       pmax(sender, receiver_option))]
-
-# Formulas
+# Without random effects
 full_formula <- chosen ~ distance_log_z + start_z + start_z:start_sender_z + 
   editors_log_z + editors_log_z:editors_sender_log_z + 
   politics + minorities + religion + music +
@@ -462,10 +452,11 @@ models[[6]] <- clogit(
   data = choice_set_500
 )
 
+# Random intercept per receiving journal (per editor does not work!)
 models[[7]] <- mclogit(
   formula = formula_re,
   data = choice_set_500,
-  random = list(~ 1 | journal_pair)  # Random intercepts per journal pair
+  random = list(~ 1 | receiver_option)
 )
 
 # 2.2) <= 100 KM radius
@@ -477,7 +468,7 @@ models[[8]] <- clogit(
 models[[9]] <- mclogit(
   formula = formula_re,
   data = choice_set_500,
-  random = list(~ 1 | journal_pair)  # Random intercepts per journal pair
+  random = list(~ 1 | receiver_option)
 )
 
 # Models' labels
@@ -517,13 +508,14 @@ for(i in seq_along(choice_sets)){  # Changed from choice_set to choice_sets
          politics + minorities + religion + music +
          politics_leningrad + politics_moscow +
          btw_politics + btw_religion +
-         (1 | id) + (1 | editor) + (1 | journal_pair)),
+         (1 | id) + # random intercept per move
+         (1 | editor)), # and random intercept per editor 
     family = bernoulli(link = "logit"),
     prior = my_priors,
     cores = parallel::detectCores(),
-    chains = 8, # increase later to 8
-    iter = 5000, # increase to 5000
-    warmup = 2000, # increase to 2000
+    chains = 8, 
+    iter = 2000,
+    warmup = 1000,
     data = choice_sets[[i]],
     seed = 0708
   )
@@ -620,17 +612,17 @@ for(i in 1:3) {
   new_names <- data.frame(
     comp_names = colnames(fixef_samples),
     names = c("Intercept",
-              "Distance in km (log)", 
+              "Distance in km (ln)", 
               "Start year",
-              "Start year × Start year (sending journal)",
-              "Editors (log)",
-              "Editors (log) x Editors (log) (sending journal)",
+              "Start year × Start year (previous journal)",
+              "Editors (ln)",
+              "Editors (ln) x Editors (previous journal) (ln)",
               "Rights/Politics",
               "Minorities",
               "Religion/Philosophy",
               "Music",
-              "Rights/Politics x Leningrad (sending journal)",
-              "Rights/Politics x Moscow (sending journal)",
+              "Rights/Politics x In Leningrad (previous journal)",
+              "Rights/Politics x In Moscow (previous journal)",
               "Between Rights/Politics",
               "Between Religion/Philosophy")
   )
@@ -656,7 +648,7 @@ plots[[3]] <- plots[[3]] + labs(subtitle = expression(bold('Active journals (100
 
 # Export visualization
 tiff(filename="figures/Fig12.tiff",
-     width=24, height=12,units="cm", 
+     width=24, height=8,units="cm", 
      compression="lzw",bg="white",res=1000)
 ggarrange(plotlist = plots,
           nrow = 1, ncol = 3,
