@@ -11,7 +11,6 @@ library(modelsummary);library(ggstatsplot);library(sjPlot) # for summarizing dat
 library(igraph)
 library(geosphere) # for geographic distances
 library(survival) # for conditional logit models
-library(mclogit) # for random-effects conditional logit models
 library(lme4) # for multi-level version
 library(brms) # for Bayesian estimation
 library(sjPlot) # for model visualization
@@ -269,20 +268,7 @@ choice_set[, `:=`(
 )]
 
 # ============================================
-# 8. STANDARDIZE NUMERIC VARIABLES ----
-# ============================================
-
-# Standardize across entire dataset (NOT per editor!)
-choice_set[, `:=`(
-  distance_log_z = as.numeric(scale(distance_log)),
-  editors_log_z = as.numeric(scale(editors_log)),
-  editors_sender_log_z = as.numeric(scale(editors_sender_log)),
-  start_sender_z = as.numeric(scale(start_sender)),
-  start_z = as.numeric(scale(start))
-)]
-
-# ============================================
-# 9. DATA CHECKS ----
+# 8. DATA CHECKS ----
 # ============================================
 
 cat("\n=== DATA QUALITY CHECKS ===\n")
@@ -315,10 +301,10 @@ print(colSums(variance_check[, -1] == 0, na.rm = TRUE))
 
 # Summary statistics
 cat("\nSummary of standardized variables:\n")
-print(summary(choice_set[, .(distance_log_z, 
-                             start_z,
-                             editors_log_z, 
-                             editors_sender_log_z)]))
+print(summary(choice_set[, .(distance_log, 
+                             start,
+                             editors_log, 
+                             editors_sender_log)]))
 
 cat("\nHomophily variable distributions:\n")
 print(choice_set[, .(
@@ -330,10 +316,120 @@ print(choice_set[, .(
 
 ################################################################################
 
+# ============================================
+# SAMPLE ALTERNATIVES IN THE CHOICE SETS ----
+# ============================================
+
+# Function to apply distance filter
+filter_distance <- function(data, max_distance) {
+  data %>% 
+    filter(id %in% data[chosen == 1 & (in_leningrad | in_moscow | distance <= max_distance), id]) %>%
+    filter(in_leningrad | in_moscow | distance <= max_distance) %>%
+    as.data.table(.)
+}
+
+# Function to reduce choice sets
+reduce_choice_set <- function(data, max_alternatives = 4, seed = 0708) {
+  set.seed(seed)
+  
+  data %>%
+    group_by(id) %>%
+    mutate(n_choices = n()) %>%
+    ungroup() %>%
+    group_by(id) %>%
+    filter(chosen == 1 | 
+             (chosen == 0 & n_choices <= max_alternatives + 1) |
+             (chosen == 0 & n_choices > max_alternatives + 1 & 
+                row_number() %in% sample(which(chosen == 0), min(max_alternatives, sum(chosen == 0))))) %>%
+    select(-n_choices) %>%
+    ungroup() %>%
+    as.data.table(.)
+}
+
+# Apply filters
+choice_set_500 <- filter_distance(choice_set, max_distance = 500)
+choice_set_100 <- filter_distance(choice_set, max_distance = 100)
+
+# Apply reduction to all datasets
+choice_set_reduced <- reduce_choice_set(choice_set)
+choice_set_500_reduced <- reduce_choice_set(choice_set_500)
+choice_set_100_reduced <- reduce_choice_set(choice_set_100)
+
+# Verify the reduction for all datasets
+summarize_choice_set <- function(data, name) {
+  data %>% 
+    group_by(id) %>% 
+    summarise(!!name := n()) %>%
+    ungroup()
+}
+
+# Create summaries
+summaries <- list(
+  full = summarize_choice_set(choice_set, "N_full"),
+  full_reduced = summarize_choice_set(choice_set_reduced, "N_full_reduced"),
+  cs_500 = summarize_choice_set(choice_set_500, "N_500"),
+  cs_500_reduced = summarize_choice_set(choice_set_500_reduced, "N_500_reduced"),
+  cs_100 = summarize_choice_set(choice_set_100, "N_100"),
+  cs_100_reduced = summarize_choice_set(choice_set_100_reduced, "N_100_reduced")
+)
+
+# Merge all summaries
+final_df <- Reduce(function(x, y) left_join(x, y, by = 'id'), summaries)
+
+# View results
+head(final_df, 12)
+
+# ============================================
+# STANDARDIZE NUMERIC VARIABLES ----
+# ============================================
+
+# Define choice sets
+choice_sets <- list(
+  full = choice_set_reduced,
+  cs_500 = choice_set_500_reduced,
+  cs_100 = choice_set_100_reduced
+)
+
+# Apply standardization to each dataset
+for (dataset_name in names(choice_sets)) {
+  
+  # Get the current dataset
+  dt <- choice_sets[[dataset_name]]
+  
+  # Standardize across entire dataset (NOT per editor!)
+  dt[, `:=`(
+    distance_log_z = as.numeric(scale(distance_log)),
+    editors_log_z = as.numeric(scale(editors_log)),
+    editors_sender_log_z = as.numeric(scale(editors_sender_log)),
+    start_sender_z = as.numeric(scale(start_sender)),
+    start_z = as.numeric(scale(start))
+  )]
+  
+  # Create interaction terms between start years and between editors
+  dt[, `:=`(
+    start_int = start_z * start_sender_z,
+    editors_log_int = editors_log_z * editors_sender_log_z
+  )]
+  
+  # Update the list (in case you're working with copies)
+  choice_sets[[dataset_name]] <- dt
+}
+
+# Use always thre reduced versions
+choice_set <- choice_sets$full
+choice_set_500 <- choice_sets$cs_500
+choice_set_100 <- choice_sets$cs_100
+
+rm(choice_set_reduced);rm(choice_set_500_reduced);rm(choice_set_100_reduced)
+
+################################################################################
+
+# ============================================
 # UNI AND BIVARIATE DESCRIPTIVES ----
+# ============================================
 
 # Turn variables into factors
-choice_set <- choice_set %>%
+choice_set_100 <- choice_set_100 %>%
   mutate(chosen_cat = as.factor(chosen),
          btw_politics_cat = as.factor(btw_politics),
          btw_minorities_cat = as.factor(btw_minorities),
@@ -344,12 +440,10 @@ choice_set <- choice_set %>%
          politics_leningrad_cat = as.factor(politics_leningrad),
          politics_moscow_cat = as.factor(politics_moscow),
          btw_politics_leningrad_cat = as.factor(btw_politics_leningrad),
-         btw_politics_moscow_cat = as.factor(btw_politics_moscow),
-         start_int = start_z * start_sender_z,
-         editors_log_int = editors_log_z * editors_sender_log_z)
+         btw_politics_moscow_cat = as.factor(btw_politics_moscow))
 
 # Summary statistic of actual movements
-datasummary_skim(choice_set[chosen == '1',.(distance, start, start_int,
+datasummary_skim(choice_set_100[chosen == '1',.(distance, start, start_int,
                                             editors, editors_log_int,
                                             politics, minorities, religion, music,
                                             btw_politics_cat, btw_minorities_cat, 
@@ -359,7 +453,7 @@ datasummary_skim(choice_set[chosen == '1',.(distance, start, start_int,
                                             btw_politics_leningrad_cat,btw_politics_moscow_cat)])
 
 # Summary statistic of whole choice set
-datasummary_skim(choice_set[,.(chosen_cat, distance, start, start_int,
+datasummary_skim(choice_set_100[,.(chosen_cat, distance, start, start_int,
                                editors, editors_log_int,
                                politics, minorities, religion, music,
                                btw_politics_cat, btw_minorities_cat, 
@@ -370,7 +464,7 @@ datasummary_skim(choice_set[,.(chosen_cat, distance, start, start_int,
 
 # Bivariate descriptive
 p1 <- ggcorrmat(
-  data = choice_set %>% 
+  data = choice_set_100 %>% 
     dplyr::select(chosen, distance_log_z, start_z, start_int,
                   editors_log_z, editors_log_int,
                   politics, minorities, religion, music,
@@ -408,70 +502,31 @@ dev.off()
 
 ################################################################################
 
+# ============================================
 # CONDITIONAL LOGIT MODELS ----
-
-# Object
-models <- list()
-
-# ============================================
-# 1. BASIC MODELS ----
 # ============================================
 
-models[[1]] <- clogit(
-  chosen ~ distance_log_z + start_z + start_int +
-    strata(id),
-  data = choice_set
-)
-
-# Editors
-models[[2]] <- clogit(
-  chosen ~ distance_log_z + start_z + start_int +
-    editors_log_z + editors_log_int + 
-    strata(id),
-  data = choice_set
-)
-
-# Thematic focus
-models[[3]] <- clogit(
-  chosen ~ distance_log_z + start_z + start_int +
+# Define model formulas
+formulas <- list(
+  m1 = chosen ~ distance_log_z + start_z + start_int + strata(id),
+  
+  m2 = chosen ~ distance_log_z + start_z + start_int +
+    editors_log_z + editors_log_int + strata(id),
+  
+  m3 = chosen ~ distance_log_z + start_z + start_int +
+    editors_log_z + editors_log_int +
+    politics + minorities + religion + music + strata(id),
+  
+  m4 = chosen ~ distance_log_z + start_z + start_int +
     editors_log_z + editors_log_int +
     politics + minorities + religion + music +
-    strata(id),
-  data = choice_set
-)
-
-# Thematic homophily
-models[[4]] <- clogit(
-  chosen ~ distance_log_z + start_z + start_int +
+    btw_politics + strata(id),
+  
+  m5 = chosen ~ distance_log_z + start_z + start_int +
     editors_log_z + editors_log_int +
     politics + minorities + religion + music +
     btw_politics +
-    strata(id),
-  data = choice_set
-)
-
-# Differences in Moscow/Leningrad
-models[[5]] <- clogit(
-  chosen ~ distance_log_z + start_z + start_int +
-    editors_log_z + editors_log_int +
-    politics + minorities + religion + music +
-    btw_politics +
-    #in_lenigrad + in_moscow + this cannot be estimated with stratification
-    politics_leningrad + politics_moscow +
-    strata(id),
-  data = choice_set
-)
-
-# Differences in homophily Moscow/Leningrad
-models[[6]] <- clogit(
-  chosen ~ distance_log_z + start_z + start_int +
-    editors_log_z + editors_log_int +
-    politics + minorities + religion + music +
-    btw_politics + 
-    politics_leningrad + politics_moscow +
-    btw_politics_leningrad + btw_politics_moscow +
-    strata(id),
-  data = choice_set
+    politics_leningrad + politics_moscow + strata(id)
 )
 
 # Models' labels
@@ -480,111 +535,46 @@ lbs <- c(
   '(2) Editorial size',
   '(3) Themes', 
   '(4) Thematic homophily',
-  '(5) Politics x Moscow/Leningrad',
-  '(6) Between Politics x Moscow/Leningrad')
+  '(5) Politics x Moscow/Leningrad'
+)
 
-# View models
-sjPlot::tab_model(models,
+# Run all models across all datasets
+models <- list()
+
+for (dataset_name in names(choice_sets)) {
+  cat(sprintf("\n=== Running models on %s ===\n", dataset_name))
+  models[[dataset_name]] <- list()
+  
+  for (i in 1:length(formulas)) {
+    model_name <- paste0("m", i)
+    cat(sprintf("  %s: %s\n", model_name, lbs[i]))
+    
+    models[[dataset_name]][[model_name]] <- clogit(
+      formula = formulas[[i]],
+      data = choice_sets[[dataset_name]],
+      method = "exact"
+    )
+  }
+}
+
+# Sampling the whole spectrum
+sjPlot::tab_model(models$full,
                   show.se=TRUE,show.ci=FALSE,digits=2,
                   dv.labels=lbs)
-
-# ============================================
-# 2. ALTERNATIVE CHOICE SET CONDITIONED ON DISTANCE ----
-# ============================================
-
-# Makes sense to eliminate options far away
-choice_set_500 <- choice_set %>% 
-  filter(id %in% choice_set[chosen == 1 & (in_leningrad | in_moscow | distance <= 500), id]) %>% # remove moves beyond 500 km
-  filter(in_leningrad | in_moscow | distance <= 500) %>% # journals in a radius of 500 km
-  as.data.table(.)
-
-choice_set_100 <- choice_set %>% 
-  filter(id %in% choice_set[chosen == 1 & (in_leningrad | in_moscow | distance <= 100), id]) %>% # remove moves beyond 100 km
-  filter(in_leningrad | in_moscow | distance <= 100) %>% # journals in a radius of 100 km
-  as.data.table(.)
-
-# How many options per journal we have??
-large_cs <- choice_set %>% group_by(id) %>% summarise(N = n())
-cs_500 <- choice_set_500 %>% group_by(id) %>% summarise(N = n())
-setnames(cs_500, c('id', 'N_500'))
-cs_100 <- choice_set_100 %>% group_by(id) %>% summarise(N = n())
-setnames(cs_100, c('id', 'N_100'))
-
-list_of_dfs <- list(large_cs, cs_500, cs_100)
-final_df <- Reduce(function(x, y) left_join(x, y, by = 'id'), list_of_dfs)
-head(final_df,20) # see result
-
-# ============================================
-# 3. FORMULAS ----
-# ============================================
-
-# Without random effects
-full_formula <- chosen ~ distance_log_z + start_z + start_int +
-  editors_log_z + editors_log_int +
-  politics + minorities + religion + music +
-  btw_politics + 
-  politics_leningrad + politics_moscow +
-  strata(id)
-
-# With random effects
-formula_re <- cbind(chosen, id) ~ distance_log_z + start_z + start_int +
-  editors_log_z + editors_log_int +
-  politics + minorities + religion + music +
-  btw_politics +
-  politics_leningrad + politics_moscow
-
-# ============================================
-# 4. MODELS WITH REDUCED CHOICE SET AND RANDOM EFFECTS ----
-# ============================================
-
-# 2.1) <= 500 KM radius
-models[[6]] <- clogit(
-  formula = full_formula,
-  data = choice_set_500
-)
-
-# Random intercept per receiving journal 
-# (random effects per editor do not work: insufficient within-choice variance)
-models[[7]] <- mclogit(
-  formula = formula_re,
-  data = choice_set_500,
-  random = list(~ 1 | receiver_option)
-)
-
-# 2.2) <= 100 KM radius
-models[[8]] <- clogit(
-  formula = full_formula,
-  data = choice_set_100
-)
-
-models[[9]] <- mclogit(
-  formula = formula_re,
-  data = choice_set_500,
-  random = list(~ 1 | receiver_option)
-)
-
-# Models' labels
-lbs <- c(lbs[-6],
-         '(6) Choice set <= 500km',
-         '(7) Choise set <= 500km (RE)',
-         '(8) Choise set <= 100km',
-         '(9) Choise set <= 100km (RE)')
-
-# View models
-sjPlot::tab_model(models,
+# Sampling within 500 km
+sjPlot::tab_model(models$cs_500,
+                  show.se=TRUE,show.ci=FALSE,digits=2,
+                  dv.labels=lbs)
+# Sampling whint 100 km
+sjPlot::tab_model(models$cs_100,
                   show.se=TRUE,show.ci=FALSE,digits=2,
                   dv.labels=lbs)
 
 ################################################################################
 
+# ============================================
 # MULTILEVEL MODELS ----
-
-# Define choice sets
-choice_sets <- list(
-  full = choice_set,
-  cs_500 = choice_set_500,
-  cs_100 = choice_set_100
-)
+# ============================================
 
 # Define model formulas
 model_formulas <- list(
@@ -651,10 +641,8 @@ sjPlot::tab_model(ml_models,
 
 ################################################################################
 
-# BAYESIAN MULTILEVEL LOGIT MODELS ----
-
 # ============================================
-# 1. FIT THE MODELS ----
+# BAYESIAN MULTILEVEL LOGIT MODELS ----
 # ============================================
 
 # Priors
@@ -670,7 +658,6 @@ bayes_formulas <- list(
             politics + minorities + religion + music +
             btw_politics + 
             (1 | id) + (1 | editor)),
-  
   m2 = bf(chosen ~ distance_log_z + 
             start_z + start_int +
             editors_log_z + editors_log_int + 
@@ -678,7 +665,6 @@ bayes_formulas <- list(
             btw_politics + 
             in_leningrad + in_moscow +
             (1 | id) + (1 | editor)),
-  
   m3 = bf(chosen ~ distance_log_z + 
             start_z + start_int +
             editors_log_z + editors_log_int + 
@@ -687,7 +673,6 @@ bayes_formulas <- list(
             in_leningrad + in_moscow +
             politics_leningrad + politics_moscow +
             (1 | id) + (1 | editor)),
-  
   m4 = bf(chosen ~ distance_log_z + 
             start_z + start_int +
             editors_log_z + editors_log_int + 
@@ -723,7 +708,7 @@ for(model_name in names(bayes_formulas)) {
 saveRDS(bayes_models, "bayes_logit_models.rds") # save the models
 
 # ============================================
-# 2. VISUALIZE THE RESULTS ----
+# VISUALIZE THE RESULTS ----
 # ============================================
 
 # Plot results
@@ -840,10 +825,8 @@ for(i in seq_along(bayes_models)) {
 }
 
 # Add subtitles and axis labels
-plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('Basic')),
-                                x = "")
-plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('Location')),
-                                x = "")
+plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('Basic')), x = "")
+plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('Location')), x = "")
 plots[[3]] <- plots[[3]] + labs(subtitle = expression(bold('Right/Politics x Location')))
 plots[[4]] <- plots[[4]] + labs(subtitle = expression(bold('Between Right/Politics x Location')))
 
