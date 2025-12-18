@@ -208,31 +208,42 @@ choice_set[, `:=`(
 # 6. ADD GEOGRAPHICAL DISTANCES ----
 # ============================================
 
-# Add city coordinates to periodicals (if not already done)
-periodicals <- left_join(periodicals,cities[,.(city,long,lat)],
-                         by=c('main_city' = 'city'))
+# First, expand periodicals to include all cities
+# Split the 'city' variable which contains up to 3 cities separated by '|'
+periodicals_expanded <- periodicals[, {
+  cities_split <- strsplit(city, "\\|")[[1]]
+  .(city_expanded = cities_split)
+}, by = .(id, main_city, city)]
 
-# Calculate distance matrix
-dist_matrix <- distm(periodicals[, .(long, lat)], fun = distHaversine) / 1000
-#dist_matrix[is.na(dist_matrix)] <- median(dist_matrix[upper.tri(dist_matrix)], na.rm = TRUE)
+# Add coordinates for each city
+periodicals_expanded <- left_join(
+  periodicals_expanded,
+  cities[, .(city, long, lat)],
+  by = c('city_expanded' = 'city')
+)
 
-# Convert to data.table format
-rownames(dist_matrix) <- colnames(dist_matrix) <- periodicals$id
-dist_data <- as.data.table(dist_matrix, keep.rownames = "sender")
-dist_data <- melt(dist_data, id.vars = "sender", 
-                  variable.name = "receiver_option", 
-                  value.name = "distance")
+# Remove rows with missing coordinates
+periodicals_expanded <- periodicals_expanded[!is.na(long) & !is.na(lat)]
 
-# Join distance to choice set (using data.table syntax)
-choice_set <- dist_data[choice_set, on = .(sender, receiver_option)]
+# Calculate minimum distance ONLY for pairs in choice_set
+choice_set[, distance := {
+  # Get coordinates for sender
+  sender_coords <- periodicals_expanded[id == sender, .(long, lat)]
+  # Get coordinates for receiver
+  receiver_coords <- periodicals_expanded[id == receiver_option, .(long, lat)]
+  
+  if (nrow(sender_coords) == 0 || nrow(receiver_coords) == 0) {
+    NA_real_
+  } else if (sender == receiver_option) {
+    0
+  } else {
+    # Calculate all pairwise distances and return minimum
+    min(distm(sender_coords, receiver_coords, fun = distHaversine)) / 1000
+  }
+}, by = .(sender, receiver_option)]
 
 # Log transform distance
 choice_set[, distance_log := log(distance + 1)]
-# Categorical version
-choice_set[,distance_cat := factor(cut(distance,c(-Inf,100,250,Inf), left=TRUE),
-                                   levels = c('(250, Inf]','(-Inf,100]','(100,250]'),
-                                   labels = c('>250 km','<=100 km', '101-250 km'))]
-choice_set[,table(distance_cat)]
 
 # ============================================
 # 7. INTERACTION TERMS ----
@@ -275,7 +286,7 @@ cat("\n=== DATA QUALITY CHECKS ===\n")
 
 # Check for missing values
 cat("\nMissing values:\n")
-print(colSums(is.na(choice_set[, .(distance_cat, start,
+print(colSums(is.na(choice_set[, .(distance_log, start,
                                    editors_log, editors_sender_log,
                                    btw_politics, btw_minorities,
                                    btw_religion, btw_music)])))
@@ -323,7 +334,7 @@ print(choice_set[, .(
 # Function to apply distance filter
 filter_distance <- function(data, max_distance) {
   data %>% 
-    filter(chosen == 1 | in_leningrad | in_moscow | distance <= max_distance) %>%
+    filter(distance <= max_distance) %>%
     group_by(id) %>%
     filter(n() > 1) %>%  # Exclude choice sets with only 1 alternative
     ungroup() %>%
@@ -350,6 +361,10 @@ reduce_choice_set <- function(data, max_alternatives = 5, seed = 0708) {
     ungroup() %>%
     as.data.table(.)
 }
+
+# Use only complete cases
+comp_cases <- complete.cases(choice_set[,.(distance,start,start_sender,editors_sender,editors)])
+choice_set <- choice_set[comp_cases,]
 
 # Apply filters
 choice_set_500 <- filter_distance(choice_set, max_distance = 500)
@@ -439,7 +454,7 @@ rm(choice_set_reduced);rm(choice_set_500_reduced);rm(choice_set_100_reduced)
 # ============================================
 
 # Turn variables into factors
-choice_set_100 <- choice_set_100 %>%
+choice_set <- choice_set %>%
   mutate(chosen_cat = as.factor(chosen),
          btw_politics_cat = as.factor(btw_politics),
          btw_minorities_cat = as.factor(btw_minorities),
@@ -453,7 +468,7 @@ choice_set_100 <- choice_set_100 %>%
          btw_politics_moscow_cat = as.factor(btw_politics_moscow))
 
 # Summary statistic of actual movements
-datasummary_skim(choice_set_100[chosen == '1',.(distance, start, start_int,
+datasummary_skim(choice_set[chosen == '1',.(distance, start, start_int,
                                                 editors, editors_log_int,
                                                 politics, minorities, religion, music,
                                                 btw_politics_cat, btw_minorities_cat, 
@@ -463,7 +478,7 @@ datasummary_skim(choice_set_100[chosen == '1',.(distance, start, start_int,
                                                 btw_politics_leningrad_cat,btw_politics_moscow_cat)])
 
 # Summary statistic of whole choice set
-datasummary_skim(choice_set_100[,.(chosen_cat, distance, start, start_int,
+datasummary_skim(choice_set[,.(chosen_cat, distance, start, start_int,
                                    editors, editors_log_int,
                                    politics, minorities, religion, music,
                                    btw_politics_cat, btw_minorities_cat, 
@@ -474,7 +489,7 @@ datasummary_skim(choice_set_100[,.(chosen_cat, distance, start, start_int,
 
 # Bivariate descriptive
 p1 <- ggcorrmat(
-  data = choice_set_100 %>% 
+  data = choice_set %>% 
     dplyr::select(chosen, distance_log_z, start_z, start_int,
                   editors_log_z, editors_log_int,
                   politics, minorities, religion, music,
@@ -523,7 +538,7 @@ formulas <- list(
   m2 = chosen ~ distance_log_z + start_z + start_int +
     editors_log_z + editors_log_int +
     politics + minorities + religion + music +
-    btw_politics + btw_religion +  
+    btw_politics +   
     strata(id),
   m3 = chosen ~ distance_log_z + start_z + start_int +
     editors_log_z + editors_log_int +
@@ -793,7 +808,7 @@ tiff(filename="figures/Fig13.tiff",
      compression="lzw",bg="white",res=1000)
 ggarrange(plotlist = plots,
           nrow = 1, ncol = 3,
-          widths = c(2.25, 1, 1)) 
+          widths = c(2, 1, 1)) 
 dev.off()
 
 ################################################################################
