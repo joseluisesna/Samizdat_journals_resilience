@@ -342,7 +342,7 @@ filter_distance <- function(data, max_distance) {
 }
 
 # Function to reduce choice sets
-reduce_choice_set <- function(data, max_alternatives = 5, seed = 0708) {
+reduce_choice_set <- function(data, max_alternatives = 4, seed = 0708) {
   set.seed(seed)
   
   data %>%
