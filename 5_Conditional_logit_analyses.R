@@ -632,38 +632,21 @@ my_priors <- c(fixed_effects_prior, random_effects_prior)
 
 # Define model formulas for Bayesian estimation
 bayes_formulas <- list(
-  m1 = bf(chosen ~ distance_log_z + 
-            start_z + start_int +
-            editors_log_z + editors_log_int + 
-            politics + minorities + religion + music +
-            (1 | id) + (1 | editor)),
-  m2 = bf(chosen ~ distance_log_z + 
-            start_z + start_int +
-            editors_log_z + editors_log_int + 
-            politics + minorities + religion + music +
-            btw_politics +
-            (1 | id) + (1 | editor)),
-  m3 = bf(chosen ~ distance_log_z + 
-            start_z + start_int +
-            editors_log_z + editors_log_int + 
-            politics + minorities + religion + music +
-            btw_politics +
-            politics_leningrad + politics_moscow +
-            (1 | id) + (1 | editor)),
-  m4 = bf(chosen ~ distance_log_z + 
-            start_z + start_int +
-            editors_log_z + editors_log_int + 
-            politics + minorities + religion + music +
-            btw_politics +
-            politics_leningrad + politics_moscow +
-            btw_politics_leningrad + btw_politics_moscow +
-            (1 | id) + (1 | editor))
+  full_model = bf(chosen ~ distance_log_z + 
+                    start_z + start_int +
+                    editors_log_z + editors_log_int + 
+                    politics + minorities + religion + music +
+                    btw_politics +
+                    politics_leningrad + politics_moscow +
+                    btw_politics_leningrad + btw_politics_moscow +
+                    (1 | id) + (1 | editor))
 )
 
-# Fit all Bayesian models only on small choice set
+# Fit all Bayesian models on all choice sets
 bayes_models <- list()
+model_name <- "full_model"  # Define model_name before using it
 
-for(model_name in names(bayes_formulas)) {
+for(cs_name in names(choice_sets)) {
   cat(sprintf("Fitting Bayesian %s on %s...\n", model_name, cs_name))
   
   bayes_models[[paste(cs_name, model_name, sep = "_")]] <- 
@@ -675,7 +658,7 @@ for(model_name in names(bayes_formulas)) {
       chains = 8, 
       iter = 2000,
       warmup = 1000,
-      data = choice_set_100,
+      data = choice_sets[[cs_name]],
       seed = 0708
     )
 }
@@ -692,7 +675,7 @@ sjPlot::tab_model(bayes_models,
                   show.se=TRUE,show.ci=FALSE,digits=2)
 
 # Function to visualize results
-plot_colored_intervals <- function(fixef, new_names, exclude_intercept = TRUE) {
+plot_colored_intervals <- function(fixef, new_names, exclude_intercept = TRUE, show_y_axis = TRUE) {
   # Compute intervals on the log-odds scale (no transformation)
   intervals_data <- bayesplot::mcmc_intervals_data(
     fixef,
@@ -727,7 +710,7 @@ plot_colored_intervals <- function(fixef, new_names, exclude_intercept = TRUE) {
       aes(x = l, xend = h, y = parameter, yend = parameter, color = color),
       linewidth = 2, alpha = 3/4
     ) +
-    geom_vline(xintercept = 1, linetype = "dashed") + # line at one instead of 0
+    geom_vline(xintercept = 1, linetype = "dashed") +
     geom_point(
       aes(x = m, y = parameter, color = color), 
       size = 3
@@ -747,39 +730,40 @@ plot_colored_intervals <- function(fixef, new_names, exclude_intercept = TRUE) {
     scale_color_identity() +
     scale_y_discrete(
       limits = rev(new_names$comp_names),
-      labels = rev(new_names$names)
+      labels = if(show_y_axis) rev(new_names$names) else NULL
     ) +
     labs(x = "Posteriors (89% and 95% CI)", y = NULL) +
     scale_x_log10() +
     theme_paper
+  
+  # Conditionally remove y-axis elements
+  if (!show_y_axis) {
+    plot <- plot + theme(
+      axis.text.y = element_blank(),
+      axis.ticks.y = element_blank()
+    )
+  }
   
   return(plot)
 }
 
 # Visualize the results
 # Names of the coefficients to be displayed
-coeff_names <- c("Intercept",
-                 "Distance in km (ln)", 
-                 "Start year",
-                 "Start year × Start year (previous journal)",
-                 "Editors (ln)",
-                 "Editors (ln) x Editors (previous journal) (ln)",
-                 "Rights/Politics",
-                 "Minorities",
-                 "Religion/Philosophy",
-                 "Music",
-                 "Between Rights/Politics",
-                 "Rights/Politics in Leningrad",
-                 "Rights/Politics in Moscow",
-                 "Between Rights/Politics in Leningrad",
-                 "Between Rights/Politics in Moscow")
-
-model_params <- list(
-  model1 = coeff_names[1:10],
-  model2 = coeff_names[1:11],
-  model3 = coeff_names[1:13],
-  model4 = coeff_names[1:15]
-)
+model_params <- c("Intercept",
+                  "Distance in km (ln)", 
+                  "Start year",
+                  "Start year × Start year (previous journal)",
+                  "Editors (ln)",
+                  "Editors (ln) x Editors (previous journal) (ln)",
+                  "Rights/Politics",
+                  "Minorities",
+                  "Religion/Philosophy",
+                  "Music",
+                  "Between Rights/Politics",
+                  "Rights/Politics in Leningrad",
+                  "Rights/Politics in Moscow",
+                  "Between Rights/Politics in Leningrad",
+                  "Between Rights/Politics in Moscow")
 
 # Loop through all three models
 plots <- list()
@@ -792,26 +776,24 @@ for(i in seq_along(bayes_models)) {
   # Create labels
   new_names <- data.frame(
     comp_names = colnames(fixef_samples),
-    names = model_params[[i]])
+    names = model_params)
   
-  # Create plot
-  plots[[i]] <- plot_colored_intervals(fixef_samples, new_names = new_names)
+  # Create plot - only show y-axis for first plot
+  plots[[i]] <- plot_colored_intervals(fixef_samples, new_names = new_names, show_y_axis = (i == 1))
 }
 
-# Add subtitles and axis labels
-plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('Baseline')), x = "")
-plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('Right/Politics homophily')), x = "")
-plots[[3]] <- plots[[3]] + labs(subtitle = expression(bold('Right/Politics by location')))
-plots[[4]] <- plots[[4]] + labs(subtitle = expression(bold('Right/Politics homophily by location')))
+# Add subtitles 
+plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('Active journals')))
+plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('Active journals within 500km')))
+plots[[3]] <- plots[[3]] + labs(subtitle = expression(bold('Active journals within 100km')))
 
 # Export visualization
 tiff(filename="figures/Fig13.tiff",
-     width=24, height=16,units="cm", 
+     width=24, height=10,units="cm", 
      compression="lzw",bg="white",res=1000)
 ggarrange(plotlist = plots,
-          nrow = 2, ncol = 2,
-          labels=LETTERS[1:6],
-          heights = c(0.8, 1)) 
+          nrow = 1, ncol = 3,
+          widths = c(2.25, 1, 1)) 
 dev.off()
 
 ################################################################################
