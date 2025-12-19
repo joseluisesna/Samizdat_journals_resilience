@@ -11,6 +11,7 @@ library(modelsummary);library(ggstatsplot);library(sjPlot) # for summarizing dat
 library(igraph)
 library(geosphere) # for geographic distances
 library(survival) # for conditional logit models
+library(mclogit)
 library(lme4) # for multi-level version
 library(brms) # for Bayesian estimation
 library(sjPlot) # for model visualization
@@ -576,6 +577,58 @@ lbs <- c("Choice set: All active journals",
 
 # Plot results
 sjPlot::tab_model(c(models$full, models$cs_500, models$cs_100),
+                  show.se=TRUE,show.ci=FALSE,digits=2,
+                  dv.labels=rep(lbs, each = 3))
+
+################################################################################
+
+# ============================================
+# CONDITIONAL LOGIT MODELS WITH RANDOM EFFECT ----
+# ============================================
+
+# Define model formulas for mclogit with random effects
+formulas_mclogit <- list(
+  m1 = cbind(chosen, id) ~ distance_log_z + start_z + start_int +
+    editors_log_z + editors_log_int +
+    politics + minorities + religion + music,
+  
+  m2 = cbind(chosen, id) ~ distance_log_z + start_z + start_int +
+    editors_log_z + editors_log_int +
+    politics + minorities + religion + music +
+    btw_politics,
+  
+  m3 = cbind(chosen, id) ~ distance_log_z + start_z + start_int +
+    editors_log_z + editors_log_int +
+    politics + minorities + religion + music +
+    btw_politics + 
+    politics_leningrad + politics_moscow
+)
+
+# Run models with random effects for editor
+models_mclogit <- list()
+
+for (dataset_name in names(choice_sets)) {
+  cat(sprintf("\n=== Running mclogit models on %s ===\n", dataset_name))
+  models_mclogit[[dataset_name]] <- list()
+  
+  for (i in 1:length(formulas_mclogit)) {
+    model_name <- paste0("m", i)
+    cat(sprintf("  %s: %s\n", model_name, lbs[i]))
+    
+    models_mclogit[[dataset_name]][[model_name]] <- mclogit(
+      formula = formulas_mclogit[[i]],
+      data = choice_sets[[dataset_name]],
+      random = ~ 1 | receiver_option  # Random intercept by editor
+    )
+  }
+}
+
+lbs <- c("Choice set: All active journals",
+         "Choice set <= 500km",
+         "Choice set <= 100km")
+
+# Plot results
+sjPlot::tab_model(c(models_mclogit$full, models_mclogit$cs_500, models_mclogit$cs_100),
                   show.se=TRUE,show.ci=FALSE,digits=2,
                   dv.labels=rep(lbs, each = 3))
 
