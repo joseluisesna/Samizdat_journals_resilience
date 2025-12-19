@@ -67,69 +67,114 @@ edgelist <- editor_journal %>%
 edgelist <- periodicals[, .(id, start, end)] %>%
   {left_join(edgelist, ., by = c('journal1' = 'id'))} %>%
   {left_join(., periodicals[, .(id, start, end)], by = c('journal2' = 'id'))}
-
 # If end date missing, use start date
 edgelist[is.na(end.x), end.x := start.x]
 edgelist[is.na(end.y), end.y := start.y]
-
 # Expand memberships to person-year-journal timeline
 memberships <- rbind(
   edgelist[, .(editor, journal = journal1, start = start.x, end = end.x)],
   edgelist[, .(editor, journal = journal2, start = start.y, end = end.y)]
 ) %>% unique()
-
-timeline <- memberships[, .(year = start:end), by = .(editor, journal, start)]
-
-# Handle overlaps - keep journal with latest start date
-setorder(timeline, editor, year, -start)
-timeline_clean <- timeline[, .SD[1], by = .(editor, year)]
-
-# Create moves (consecutive journal changes)
-setorder(timeline_clean, editor, year)
-
-moves <- timeline_clean[, {
+# Sort memberships by editor, then by start year, then by end year
+setorder(memberships, editor, start, end)
+# Create moves by looking at all membership pairs
+# Create moves by looking at consecutive memberships
+moves <- memberships[, {
   if (.N > 1) {
-    changed <- journal[-1] != journal[-.N]
-    if (any(changed)) {
-      from_j <- journal[-.N][changed]
-      to_j <- journal[-1][changed]
-      years <- year[-1][changed]
+    potential_moves <- list()
+    
+    for (i in 1:(.N-1)) {
+      journal_i <- journal[i]
+      journal_j <- journal[i+1]
+      start_i <- start[i]
+      start_j <- start[i+1]
+      end_i <- end[i]
+      end_j <- end[i+1]
       
-      # Track and remove reversals
-      keep <- rep(TRUE, length(from_j))
-      previous_moves <- character(0)
+      # Skip if same journal
+      if (journal_i == journal_j) next
       
-      for (i in seq_along(from_j)) {
-        current_move <- paste(from_j[i], to_j[i], sep = "->")
-        reverse_move <- paste(to_j[i], from_j[i], sep = "->")
-        
-        if (reverse_move %in% previous_moves) {
-          keep[i] <- FALSE
+      # Determine direction based on start year, then end year
+      if (start_i < start_j) {
+        # Older → newer
+        sender <- journal_i
+        receiver <- journal_j
+        move_year <- start_j
+      } else if (start_i > start_j) {
+        # Older → newer (shouldn't happen given sorting, but just in case)
+        sender <- journal_j
+        receiver <- journal_i
+        move_year <- start_i
+      } else {
+        # Same start year - check end years
+        if (end_i < end_j) {
+          # Earlier end → later end
+          sender <- journal_i
+          receiver <- journal_j
+          move_year <- start_j
+        } else if (end_i > end_j) {
+          # Earlier end → later end (shouldn't happen given sorting, but just in case)
+          sender <- journal_j
+          receiver <- journal_i
+          move_year <- start_i
         } else {
-          previous_moves <- c(previous_moves, current_move)
+          # Same start AND same end - choose randomly
+          if (runif(1) < 0.5) {
+            sender <- journal_i
+            receiver <- journal_j
+            move_year <- start_j
+          } else {
+            sender <- journal_j
+            receiver <- journal_i
+            move_year <- start_i
+          }
         }
       }
-      
-      data.table(
-        sender = from_j[keep],
-        receiver = to_j[keep],
-        move_year = years[keep]
+      potential_moves[[length(potential_moves) + 1]] <- data.table(
+        sender = sender,
+        receiver = receiver,
+        move_year = move_year
       )
+    }
+    
+    if (length(potential_moves) > 0) {
+      rbindlist(potential_moves)
     }
   }
 }, by = editor]
 
+# Remove duplicate moves (same sender-receiver pairs)
+moves <- unique(moves, by = c("editor", "sender", "receiver"))
+# Remove reversals
+moves[, keep := TRUE]
+setorder(moves, editor, move_year)
+for (ed in unique(moves$editor)) {
+  editor_moves <- moves[editor == ed]
+  previous_moves <- character(0)
+  
+  for (i in seq_len(nrow(editor_moves))) {
+    current_move <- paste(editor_moves$sender[i], editor_moves$receiver[i], sep = "->")
+    reverse_move <- paste(editor_moves$receiver[i], editor_moves$sender[i], sep = "->")
+    
+    if (reverse_move %in% previous_moves) {
+      moves[editor == ed][i, keep := FALSE]
+    } else {
+      previous_moves <- c(previous_moves, current_move)
+    }
+  }
+}
+moves <- moves[keep == TRUE]
+# Final clean dataset
 moves <- moves[, .(editor, sender, receiver, move_year)]
-
-# Add ID to moves
-moves[,id := 1:nrow(moves)]
+moves[, id := 1:.N]
 
 # Some descriptives
-nrow(moves) # 133 moves
+nrow(moves) # 150  moves
+moves[,length(unique(editor))] # 110 editors
 moves[,table(table(editor))] # Mostly one move per editor
 
 # ============================================
-# 3. CREATE CHOICE SET ----
+# 3. ALL POTENTIAL ALTERNATIVES ----
 # ============================================
 
 # Prepare active journals per year
@@ -151,7 +196,7 @@ choice_set <- moves[, {
     receiver_option = available_journals,
     chosen = as.integer(available_journals == receiver)
   )
-}, by = .(id, editor, sender, receiver, move_year)]
+}, by = .(id, editor, sender, receiver)]
 
 # ============================================
 # 4. ADD JOURNAL CHARACTERISTICS ----
@@ -303,9 +348,9 @@ variance_check <- choice_set[, .(
   var_start = var(start, na.rm = TRUE),
   var_editors = var(editors_log, na.rm = TRUE),
   var_btw_pol = var(btw_politics, na.rm = TRUE),
-  var_btw_min = var(btw_minorities, na.rm = TRUE), # 126 out of 133
-  var_btw_rel = var(btw_religion, na.rm = TRUE), # 118 out of 133
-  var_btw_mus = var(btw_music, na.rm = TRUE) # 105 out of 133
+  var_btw_min = var(btw_minorities, na.rm = TRUE), 
+  var_btw_rel = var(btw_religion, na.rm = TRUE), 
+  var_btw_mus = var(btw_music, na.rm = TRUE) 
 ), by = id]
 
 cat("Variables with zero variance in ANY choice set:\n")
@@ -469,24 +514,24 @@ choice_set <- choice_set %>%
          btw_politics_moscow_cat = as.factor(btw_politics_moscow))
 
 # Summary statistic of actual movements
-datasummary_skim(choice_set[chosen == '1',.(distance, start, start_int,
-                                                editors, editors_log_int,
-                                                politics, minorities, religion, music,
-                                                btw_politics_cat, btw_minorities_cat, 
-                                                btw_religion_cat, btw_music_cat,
-                                                in_leningrad_cat, in_moscow_cat,
-                                                politics_leningrad_cat,politics_moscow_cat,
-                                                btw_politics_leningrad_cat,btw_politics_moscow_cat)])
+datasummary_skim(choice_set[chosen == '1',.(distance_log, start, start_int,
+                                            editors_log, editors_log_int,
+                                            politics, minorities, religion, music,
+                                            btw_politics_cat, btw_minorities_cat, 
+                                            btw_religion_cat, btw_music_cat,
+                                            in_leningrad_cat, in_moscow_cat,
+                                            politics_leningrad_cat,politics_moscow_cat,
+                                            btw_politics_leningrad_cat,btw_politics_moscow_cat)])
 
 # Summary statistic of whole choice set
-datasummary_skim(choice_set[,.(chosen_cat, distance, start, start_int,
-                                   editors, editors_log_int,
-                                   politics, minorities, religion, music,
-                                   btw_politics_cat, btw_minorities_cat, 
-                                   btw_religion_cat, btw_music_cat,
-                                   in_leningrad_cat, in_moscow_cat,
-                                   politics_leningrad_cat,politics_moscow_cat,
-                                   btw_politics_leningrad_cat,btw_politics_moscow_cat)])
+datasummary_skim(choice_set[,.(chosen_cat, distance_log, start, start_int,
+                               editors_log, editors_log_int,
+                               politics, minorities, religion, music,
+                               btw_politics_cat, btw_minorities_cat, 
+                               btw_religion_cat, btw_music_cat,
+                               in_leningrad_cat, in_moscow_cat,
+                               politics_leningrad_cat,politics_moscow_cat,
+                               btw_politics_leningrad_cat,btw_politics_moscow_cat)])
 
 # Bivariate descriptive
 p1 <- ggcorrmat(
@@ -539,7 +584,7 @@ formulas <- list(
   m2 = chosen ~ distance_log_z + start_z + start_int +
     editors_log_z + editors_log_int +
     politics + minorities + religion + music +
-    btw_politics +   
+    btw_politics +  
     strata(id),
   m3 = chosen ~ distance_log_z + start_z + start_int +
     editors_log_z + editors_log_int +
@@ -644,20 +689,20 @@ model_formulas <- list(
     start_z + start_int +
     editors_log_z + editors_log_int + 
     politics + minorities + religion + music +
-    (1 | id) + (1 | editor),
+    (1 | id) + (1 | editor) + (1 | sender) + (1 | receiver),
   m2 = chosen ~ distance_log_z + 
     start_z + start_int +
     editors_log_z + editors_log_int + 
     politics + minorities + religion + music +
     btw_politics +
-    (1 | id) + (1 | editor),
+    (1 | id) + (1 | editor) + (1 | sender) + (1 | receiver),
   m3 = chosen ~ distance_log_z + 
     start_z + start_int +
     editors_log_z + editors_log_int + 
     politics + minorities + religion + music +
     btw_politics +
     politics_leningrad + politics_moscow +
-    (1 | id) + (1 | editor),
+    (1 | id) + (1 | editor) + (1 | sender) + (1 | receiver),
   m4 = chosen ~ distance_log_z + 
     start_z + start_int +
     editors_log_z + editors_log_int + 
@@ -665,7 +710,7 @@ model_formulas <- list(
     btw_politics +
     politics_leningrad + politics_moscow +
     btw_politics_leningrad + btw_politics_moscow +
-    (1 | id) + (1 | editor)
+    (1 | id) + (1 | editor) + (1 | sender) + (1 | receiver)
 )
 
 # Fit all models on all choice sets
@@ -707,7 +752,7 @@ bayes_formulas <- list(
                     btw_politics +
                     politics_leningrad + politics_moscow +
                     btw_politics_leningrad + btw_politics_moscow +
-                    (1 | id) + (1 | editor))
+                    (1 | id) + (1 | editor) + (1 | sender) + (1 | receiver))
 )
 
 # Fit all Bayesian models on all choice sets
