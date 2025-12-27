@@ -44,6 +44,12 @@ The following R packages (with their respective versions) were used:
 - [bayesplot](https://mc-stan.org/bayesplot/index.html) (1.15.0)
 - [parallel](https://stat.ethz.ch/R-manual/R-devel/library/parallel/doc/parallel.pdf) (4.5.0)
 - [posterior](https://cran.r-project.org/web/packages/posterior/index.html) (1.6.1)
+- [geosphere]() (1.5-20)
+- [intergraph]() (2.0-4)
+- [statnet]() (2019.6)
+- [ergMargins]() (1.6.1)
+- [mclogit]() (0.9.15)
+- [lme4]() (1.1-38)
 
 ## File list
 
