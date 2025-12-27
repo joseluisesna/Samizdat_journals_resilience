@@ -16,8 +16,6 @@ It contains the complete dataset and the R code used for all analyses presented 
 The R code in this repository reproduces the data scraping, descriptive statistics, and final analyses (specifically the Cox regression models, ERGMs, and discrete-choice models).
 The analysis was conducted using R version 4.5.0 in RStudio 2025.09.2. 
 The following R packages (with their respective versions) were used:
-
-
 - [rvest]() (1.0.5)
 - [readxl]() (1.4.5)
 - [tidyverse]() (2.0.0)
@@ -25,7 +23,7 @@ The following R packages (with their respective versions) were used:
 - [dplyr](https://dplyr.tidyverse.org/) (1.1.4)
 - [ggpubr](https://rpkgs.datanovia.com/ggpubr/) (0.6.2)
 - [RColorBrewer]() (1.1-3)
-- [scales]() (1.4.0)
+- [scales](https://scales.r-lib.org/) (1.4.0)
 - [stringr]() (1.6.0)
 - [maps]() (3.4.3)
 - [survival](https://github.com/therneau/survival) (3.8-3)
@@ -33,30 +31,18 @@ The following R packages (with their respective versions) were used:
 - [igraph](https://r.igraph.org/) (2.2.1)
 - [netseg](https://mbojan.github.io/netseg/) (1.0-3)
 - [broom](https://broom.tidymodels.org/articles/broom.html) (1.0.11)
-
-
-
-
-
-- [tidyr](https://tidyr.tidyverse.org/) (1.3.1)
-- [scales](https://scales.r-lib.org/) (1.4.0)
-- [ggplot2](https://ggplot2.tidyverse.org/) (3.5.2)
-- [ggstatsplot](https://indrajeetpatil.github.io/ggstatsplot/) (0.13.0)
-
-- [MatchIt](https://kosukeimai.github.io/MatchIt) (4.7.1)
-- [cobalt](https://ngreifer.github.io/cobalt/) (4.6.0)
-- [pracma](https://cran.r-project.org/web/packages/pracma/index.html) (2.4.4)
-- [WRS2](https://cran.r-project.org/web/packages/WRS2/index.html) (1.1-6)
-- [survey](http://cran.fhcrc.org/web/packages/survey/index.html) (4.4-2)
-- [modelsummary](https://modelsummary.com/) (2.3.0)
+- [modelsummary](https://modelsummary.com/) (2.5.0)
+- [ggstatsplot](https://indrajeetpatil.github.io/ggstatsplot/) (0.13.4)
+- [sjPlot](https://strengejacke.github.io/sjPlot/) (2.9.0)
+- [patchwork]() (1.3.2)
 - [coxme](https://cran.r-project.org/web/packages/coxme/index.html) (2.2-22)
 - [splines](https://www.rdocumentation.org/packages/splines/versions/3.6.2) (4.5.0)
-- [performance](https://easystats.github.io/performance/) (0.13.0)
-- [sjPlot](https://strengejacke.github.io/sjPlot/) (2.8.17)
+- [gtsummary]() (2.5.0)
+- [performance](https://easystats.github.io/performance/) (0.15.3)
 - [rstanarm](https://github.com/stan-dev/rstanarm/tree/feature/survival) (2.36.0.9000)
-- [brms](https://paulbuerkner.com/brms/index.html) (2.22.0)
-- [bayesplot](https://mc-stan.org/bayesplot/index.html) (1.12.0)
-- [parallel](https://stat.ethz.ch/R-manual/R-devel/library/parallel/doc/parallel.pdf) (4.4.1)
+- [brms](https://paulbuerkner.com/brms/index.html) (2.23.0)
+- [bayesplot](https://mc-stan.org/bayesplot/index.html) (1.15.0)
+- [parallel](https://stat.ethz.ch/R-manual/R-devel/library/parallel/doc/parallel.pdf) (4.5.0)
 - [posterior](https://cran.r-project.org/web/packages/posterior/index.html) (1.6.1)
 
 ## File list
