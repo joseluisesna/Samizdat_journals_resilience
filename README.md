@@ -8,8 +8,8 @@ This repository contains the data and code to replicate the results of the artic
 
 ## Purpose of the repository
 
-This repository aims to provide transparency and reproducibility for the research conducted using data from samizdat periodicals. 
-It includes all data and code used in the analysis presented in the article.
+This repository ensures transparency and reproducibility for research conducted on samizdat periodicals. 
+It contains the complete dataset and the R code used for all analyses presented in the article.
 
 ## Software requirements
 
