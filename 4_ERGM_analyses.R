@@ -28,37 +28,64 @@ print(journal_graph)
 all(V(journal_graph)$name == periodicals$id) # Can we match?
 
 # GEOGRAPHY DATA
-# Location is already added
-V(journal_graph)$geogr 
-# Due to overlaps, let's have binary indicators
-V(journal_graph)$leningrad <- periodicals[,!is.na(leningrad) & leningrad == "Leningrad"]
-V(journal_graph)$moscow <- periodicals[,!is.na(moscow) & moscow == "Moscow"]
-V(journal_graph)$unknown <- periodicals[,is.na(city)]
 
-# Other alternative measures or space can be distances and whether or not in the same city
-# Distances between first cities
-periodicals$main_city
-# Remember same places do not have a city... but we can use the centroids (alteranatively, the capitals)
-#periodicals[main_city == "s.l. (Lithuania)", main_city := "Vilnius"]
-#periodicals[main_city == "s.l. (Ukraine)", main_city := "Kiev"]
-periodicals$main_city
-# Add the geo-locations of those cities
-periodicals <- left_join(periodicals,cities[,.(city,long,lat)],
-                         by=c('main_city' = 'city'))
-# Calculate distances 
-dist_matrix <- distm(periodicals[, c("long", "lat")], 
-                     fun = distHaversine) / 1000 # for Earth curvature
+# First, expand periodicals to include all cities
+periodicals_expanded <- periodicals[, {
+  cities_split <- strsplit(city, "\\|")[[1]]
+  .(city_expanded = cities_split)
+}, by = .(id, main_city, city)]
+
+# Add coordinates for each city
+periodicals_expanded <- left_join(
+  periodicals_expanded,
+  cities[, .(city, long, lat)],
+  by = c('city_expanded' = 'city')
+)
+
+# Remove rows with missing coordinates
+periodicals_expanded <- periodicals_expanded[!is.na(long) & !is.na(lat)]
+
+# Get unique journal IDs
+journal_ids <- unique(periodicals$id)
+n_journals <- length(journal_ids)
+
+# Initialize distance matrix
+distance_matrix <- matrix(NA_real_, nrow = n_journals, ncol = n_journals)
+rownames(distance_matrix) <- journal_ids
+colnames(distance_matrix) <- journal_ids
+
+# Calculate minimum distance for all pairs
+for (i in 1:n_journals) {
+  for (j in 1:n_journals) {
+    sender_id <- journal_ids[i]
+    receiver_id <- journal_ids[j]
+    
+    if (sender_id == receiver_id) {
+      distance_matrix[i, j] <- 0
+    } else {
+      # Get coordinates for sender
+      sender_coords <- periodicals_expanded[id == sender_id, .(long, lat)]
+      # Get coordinates for receiver
+      receiver_coords <- periodicals_expanded[id == receiver_id, .(long, lat)]
+      
+      if (nrow(sender_coords) > 0 && nrow(receiver_coords) > 0) {
+        # Calculate all pairwise distances and return minimum
+        distance_matrix[i, j] <- min(distm(sender_coords, receiver_coords, fun = distHaversine)) / 1000
+      }
+    }
+  }
+}
 
 # Some journals still lack geographic data
-any(is.na(dist_matrix))
-all_distances <- dist_matrix[upper.tri(dist_matrix)] # this takes the upper triangle value (without the diagonal)
-median(all_distances, na.rm = TRUE) # 756.6 km
-dist_matrix[is.na(dist_matrix)] <- median(all_distances, na.rm = TRUE) # let's input the median distance
+any(is.na(distance_matrix))
+all_distances <- distance_matrix[upper.tri(distance_matrix)] # this takes the upper triangle value (without the diagonal)
+median(all_distances, na.rm = TRUE) # 708.1864
+distance_matrix[is.na(distance_matrix)] <- median(all_distances, na.rm = TRUE) # let's input the median distance
 
 # The distribution is right-skewed
-hist(dist_matrix)
-log_dist_matrix <- log(dist_matrix + 1)
-hist(log_dist_matrix)
+hist(distance_matrix)
+log_distance_matrix <- log(distance_matrix + 1)
+hist(log_distance_matrix)
 
 # Given the two-modality, we can also in the same vs. another city
 same_city <- outer(periodicals$main_city,periodicals$main_city,FUN = '==')
@@ -88,7 +115,28 @@ V(journal_graph)$music
 hist(periodicals$start,breaks = 30)
 V(journal_graph)$start <- scale(periodicals$start, center = TRUE, scale = TRUE)
 
-year_diff <- outer(periodicals$start, periodicals$start, FUN = function(x, y) abs(x - y))
+# Define a function to calculate the gap between two intervals
+calc_gap <- function(s1, e1, s2, e2) {
+  # Gap is the distance between intervals; 0 if they overlap
+  # Logic: max(0, start_of_later - end_of_earlier)
+  gap <- max(0, s1 - e2, s2 - e1)
+  return(gap)
+}
+
+# Some journals miss the end date
+periodicals[is.na(end), end := start] # then, used the start
+
+# Apply this across your dataset
+# We use Vectorize so it works within the 'outer' logic
+year_diff <- outer(
+  1:nrow(periodicals), 
+  1:nrow(periodicals), 
+  Vectorize(function(i, j) {
+    calc_gap(periodicals$start[i], periodicals$end[i], 
+             periodicals$start[j], periodicals$end[j])
+  })
+)
+
 log_year_diff <- log(1 + year_diff)
 std_year_diff <- scale(year_diff, center = TRUE, scale = TRUE)
 
@@ -240,13 +288,13 @@ descp <- sapply(three_ntws,
                 }
 )
 
-descp <- rbind(sapply(three_ntws,network.size), # network size
-               sapply(three_ntws,gden), # density
-               sapply(three_ntws,gtrans, measure = "weak"), # transitivity
-               sapply(three_ntws,function(x){sum(x %v% 'pols' == 'Yes')}), # number of politics journals
-               sapply(three_ntws,function(x){sum(x %v% 'mino' == 'Yes')}),
-               sapply(three_ntws,function(x){sum(x %v% 'reli' == 'Yes')}),
-               sapply(three_ntws,function(x){sum(x %v% 'music' == 'Yes')}),
+descp <- rbind(nsize = sapply(three_ntws,network.size), # network size
+               den = sapply(three_ntws,gden), # density
+               trans = sapply(three_ntws,gtrans, measure = "weak"), # transitivity
+               pols_journ = sapply(three_ntws,function(x){sum(x %v% 'pols' == 'Yes')}), # number of politics journals
+               mino_journ = sapply(three_ntws,function(x){sum(x %v% 'mino' == 'Yes')}),
+               reli_journ = sapply(three_ntws,function(x){sum(x %v% 'reli' == 'Yes')}),
+               music_journ = sapply(three_ntws,function(x){sum(x %v% 'music' == 'Yes')}),
                descp)
 descp
 
@@ -256,7 +304,7 @@ for(i in c(9,11,13,15)){
 }
 
 # Add number of ties within the same city
-sum(as.matrix(journal_ntw) * same_city)/2 # 104 of the 135
+sum(as.matrix(journal_ntw) * same_city)/2 # 102 of the 135
 
 row.names(descp) <- c('Nodes',
                       'Density',
@@ -329,7 +377,7 @@ all(unlist(sim_table[cannottie]) == 0) # this worked perfectly
 
 # MODELS 1-2 (Geographic and temporal propinquity)
 formula1 <- paste(formula0, "+
-             edgecov(log_dist_matrix) +
+             edgecov(log_distance_matrix) +
              nodecov('start') +
              edgecov(log_year_diff)") 
 summary(as.formula(formula1))
@@ -395,7 +443,7 @@ miss_cases <- is.na(periodicals$participants)
 delete.vertices(journal_ntw, which(miss_cases))
 
 formula6 <- "journal_ntw ~ edges +
-             edgecov(log_dist_matrix[!miss_cases,!miss_cases]) +
+             edgecov(log_distance_matrix[!miss_cases,!miss_cases]) +
              nodecov('start') +
              edgecov(log_year_diff[!miss_cases,!miss_cases]) +
              nodefactor('pols') +
@@ -423,10 +471,11 @@ sum(x)/2 # ties observed
 # Ties between journal with less than X years of difference in their launch time
 sum(x*(year_diff <= 20))/2 # all 135
 sum(x*(year_diff <= 15))/2 # 133
-sum(x*(year_diff <= 10))/2 # 121
-# Let's forbid ties beyond 15 years
-forbidden_time <- year_diff > 15
-sum(forbidden_time) # 15,092 cells fixed
+sum(x*(year_diff <= 10))/2 # 129
+sum(x*(year_diff <= 5))/2 # 118
+# Let's forbid ties beyond 10 years
+forbidden_time <- year_diff > 10
+sum(forbidden_time) # 23,742 cells fixed
 
 delete.vertices(journal_ntw, which(miss_cases))
 constraint_ergm_extra <- ~ Dyads(fix = ~ edgecov(forbidden_time[!miss_cases,!miss_cases]))
@@ -438,13 +487,16 @@ vif.ergm(m7) # VIFs
 
 # 2) Based on long distance differences
 # Ties between journal with less than X km difference 
-sum(x*(dist_matrix <= 1500))/2 # 131
-sum(x*(dist_matrix <= 1000))/2 # 130
-sum(x*(dist_matrix <= 750))/2 # 124
+sum(x*(distance_matrix <= 1500))/2 # 131
+sum(x*(distance_matrix <= 1000))/2 # 131
+sum(x*(distance_matrix <= 750))/2 # 130
+sum(x*(distance_matrix <= 500))/2 # 118
+sum(x*(distance_matrix <= 250))/2 # 118
+sum(x*(distance_matrix <= 100))/2 # 114
 
-# Let's forbid ties beyond 1,000 km
-forbidden_space <- dist_matrix > 1000
-sum(forbidden_space) # 29,440 cells fixed
+# Let's forbid ties beyond 250 km
+forbidden_space <- distance_matrix > 250
+sum(forbidden_space) # 73,436 cells fixed
 
 constraint_ergm_extra2 <- ~ Dyads(fix = ~ edgecov(forbidden_space[!miss_cases,!miss_cases]))
 
@@ -455,8 +507,8 @@ vif.ergm(m8) # VIFs
 
 # 3) Based on both time and space diff
 forbidden_both <- forbidden_space + forbidden_time > 0
-sum(forbidden_both) # 38,304 cells fixed
-sum(x*(!forbidden_both))/2 # 129 of the 135 ties fixed
+sum(forbidden_both) # 77,842 cells fixed
+sum(x*(!forbidden_both))/2 # 113 of the 135 ties fixed
 
 constraint_ergm_extra3 <- ~ Dyads(fix = ~ edgecov(forbidden_both[!miss_cases,!miss_cases]))
 
