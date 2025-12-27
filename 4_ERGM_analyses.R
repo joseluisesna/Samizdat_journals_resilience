@@ -574,6 +574,12 @@ plot(gof(m11), normalize.reachability = TRUE)
 # Additional constraints (by geogpraphy and time)
 constraint_ergm_lening <- ~ Dyads(fix = ~ edgecov(forbidden_both[leningrad_sample,leningrad_sample]))
 
+# Number of ties 
+x <- as.matrix(ntw1) 
+sum(x)/2 # ties observed
+# Ties between journal with less than X years of difference in their launch time
+sum(x*(year_diff[leningrad_sample,leningrad_sample] <= 10))/2 # 34
+
 m12 <- ergm(formula = as.formula(formula11),
             constraints = constraint_ergm_lening, control = control_ergm, verbose = TRUE)
 summary(m12)
@@ -620,6 +626,12 @@ plot(gof(m13), normalize.reachability = TRUE)
 
 # Additional constraints (by geogpraphy and time)
 constraint_ergm_moscow <- ~ Dyads(fix = ~ edgecov(forbidden_both[moscow_sample,moscow_sample]))
+
+# Number of ties 
+x <- as.matrix(ntw2) 
+sum(x)/2 # ties observed
+# Ties between journal with less than X years of difference in their launch time
+sum(x*(year_diff[moscow_sample,moscow_sample] <= 10))/2 # 47
 
 m14 <- ergm(formula = as.formula(formula13),
             constraints = constraint_ergm_moscow, control = control_ergm, verbose = TRUE)
