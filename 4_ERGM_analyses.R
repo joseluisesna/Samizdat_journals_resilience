@@ -510,6 +510,11 @@ forbidden_both <- forbidden_space + forbidden_time > 0
 sum(forbidden_both) # 77,842 cells fixed
 sum(x*(!forbidden_both))/2 # 113 of the 135 ties fixed
 
+# Number of cells eventually modelled
+total_cells <- 304 * (304 - 1) # total number of cells with no constraints
+total_cells / 2 # Remember this network is undirected: 46,056
+(total_cells - sum(forbidden_both)) / 2 # total number of cells after constrains added: 7,135
+
 constraint_ergm_extra3 <- ~ Dyads(fix = ~ edgecov(forbidden_both[!miss_cases,!miss_cases]))
 
 m9 <- ergm(formula = as.formula(formula6),
