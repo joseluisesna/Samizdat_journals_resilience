@@ -492,11 +492,11 @@ sum(x*(distance_matrix <= 1000))/2 # 131
 sum(x*(distance_matrix <= 750))/2 # 130
 sum(x*(distance_matrix <= 500))/2 # 118
 sum(x*(distance_matrix <= 250))/2 # 118
-sum(x*(distance_matrix <= 100))/2 # 114
+sum(x*(distance_matrix <= 160))/2 # 114 (~100 miles)
 
-# Let's forbid ties beyond 250 km
-forbidden_space <- distance_matrix > 250
-sum(forbidden_space) # 73,436 cells fixed
+# Let's forbid ties beyond 160 km (~100 miles)
+forbidden_space <- distance_matrix > 160
+sum(forbidden_space) # 74,794 cells fixed
 
 constraint_ergm_extra2 <- ~ Dyads(fix = ~ edgecov(forbidden_space[!miss_cases,!miss_cases]))
 
@@ -507,13 +507,13 @@ vif.ergm(m8) # VIFs
 
 # 3) Based on both time and space diff
 forbidden_both <- forbidden_space + forbidden_time > 0
-sum(forbidden_both) # 77,842 cells fixed
-sum(x*(!forbidden_both))/2 # 113 of the 135 ties fixed
+sum(forbidden_both) # 78,908 cells fixed
+sum(x*(!forbidden_both))/2 # 109 of the 135 ties fixed
 
 # Number of cells eventually modelled
 total_cells <- 304 * (304 - 1) # total number of cells with no constraints
 total_cells / 2 # Remember this network is undirected: 46,056
-(total_cells - sum(forbidden_both)) / 2 # total number of cells after constrains added: 7,135
+(total_cells - sum(forbidden_both)) / 2 # total number of cells after constrains added: 6,602
 
 constraint_ergm_extra3 <- ~ Dyads(fix = ~ edgecov(forbidden_both[!miss_cases,!miss_cases]))
 
