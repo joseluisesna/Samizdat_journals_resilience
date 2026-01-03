@@ -474,11 +474,11 @@ sum(x*(year_diff <= 15))/2 # 133
 sum(x*(year_diff <= 10))/2 # 129
 sum(x*(year_diff <= 5))/2 # 118
 # Let's forbid ties beyond 10 years
-forbidden_time <- year_diff > 10
-sum(forbidden_time) # 23,742 cells fixed
+forbidden_time <- year_diff[!miss_cases,!miss_cases] > 10
+sum(forbidden_time) # 17,658 cells fixed
 
 delete.vertices(journal_ntw, which(miss_cases))
-constraint_ergm_extra <- ~ Dyads(fix = ~ edgecov(forbidden_time[!miss_cases,!miss_cases]))
+constraint_ergm_extra <- ~ Dyads(fix = ~ edgecov(forbidden_time))
 
 m7 <- ergm(formula = as.formula(formula6),
            constraints = constraint_ergm_extra, control = control_ergm, verbose = TRUE) # constraints added
@@ -495,10 +495,10 @@ sum(x*(distance_matrix <= 250))/2 # 118
 sum(x*(distance_matrix <= 160))/2 # 114 (~100 miles)
 
 # Let's forbid ties beyond 160 km (~100 miles)
-forbidden_space <- distance_matrix > 160
-sum(forbidden_space) # 74,794 cells fixed
+forbidden_space <- distance_matrix[!miss_cases,!miss_cases] > 160
+sum(forbidden_space) # 51,960 cells fixed
 
-constraint_ergm_extra2 <- ~ Dyads(fix = ~ edgecov(forbidden_space[!miss_cases,!miss_cases]))
+constraint_ergm_extra2 <- ~ Dyads(fix = ~ edgecov(forbidden_space))
 
 m8 <- ergm(formula = as.formula(formula6),
            constraints = constraint_ergm_extra2, control = control_ergm, verbose = TRUE) # constraints added
@@ -507,15 +507,17 @@ vif.ergm(m8) # VIFs
 
 # 3) Based on both time and space diff
 forbidden_both <- forbidden_space + forbidden_time > 0
-sum(forbidden_both) # 78,908 cells fixed
-sum(x*(!forbidden_both))/2 # 109 of the 135 ties fixed
+sum(forbidden_both) # 55,288 cells fixed
+sum(x[!miss_cases,!miss_cases]*(!forbidden_both))/2 # 109 of the 135 ties fixed
 
 # Number of cells eventually modelled
-total_cells <- 304 * (304 - 1) # total number of cells with no constraints
+total_cells <- dim(x)[1] * (dim(x)[1] - 1) # total number of cells with no constraints
 total_cells / 2 # Remember this network is undirected: 46,056
-(total_cells - sum(forbidden_both)) / 2 # total number of cells after constrains added: 6,602
+total_cell_participants <- dim(x[!miss_cases,!miss_cases])[1] * (dim(x[!miss_cases,!miss_cases])[1] - 1)
+total_cell_participants / 2 # Only journals with participants: 32,640
+(total_cell_participants - sum(forbidden_both)) / 2 # total number of cells after all constrains added: 4,996
 
-constraint_ergm_extra3 <- ~ Dyads(fix = ~ edgecov(forbidden_both[!miss_cases,!miss_cases]))
+constraint_ergm_extra3 <- ~ Dyads(fix = ~ edgecov(forbidden_both))
 
 m9 <- ergm(formula = as.formula(formula6),
            constraints = constraint_ergm_extra3, control = control_ergm, verbose = TRUE) # constraints added
