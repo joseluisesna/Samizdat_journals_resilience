@@ -37,6 +37,7 @@ The following R packages (with their respective versions) were used:
 - [patchwork]() (1.3.2)
 - [coxme](https://cran.r-project.org/web/packages/coxme/index.html) (2.2-22)
 - [splines](https://www.rdocumentation.org/packages/splines/versions/3.6.2) (4.5.0)
+- [lattice]() (0.22-7)
 - [gtsummary]() (2.5.0)
 - [performance](https://easystats.github.io/performance/) (0.15.3)
 - [rstanarm](https://github.com/stan-dev/rstanarm/tree/feature/survival) (2.36.0.9000)
