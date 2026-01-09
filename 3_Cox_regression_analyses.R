@@ -13,6 +13,7 @@ library(stringr) # for detection of text patterns
 library(survival) # for event-history analyses
 library(coxme) # for mixed-effects event-history analyses
 library(splines) # for splines
+library(lattice) # for checking random effects
 library(sjPlot);#library(gtsummary) # for model visualization
 library(performance) # for checking models' assumptions
 library(rstanarm);library(brms);library(bayesplot) # for Bayesian models
@@ -325,6 +326,38 @@ for (i in (transform)) { print(cox.zph(models$cox8, transform = i)) }
 check_collinearity(models$cox8) # low correlation
 check_model(models$cox8,residual_type = 'normal')
 
+# Inspect random effects
+# Function to check random effects
+check_coxme_random <- function(model_obj, model_name = "Model") {
+  # 1. Extract Random Effects
+  re <- ranef(model_obj)
+  re_journ <- re$id # journal ID
+  re_year  <- re$last # year
+  
+  # 2. Set up Q-Q Plots side-by-side
+  par(mfrow = c(1, 2))
+  # Journal Q-Q
+  qqnorm(re_journ, main = paste(model_name, "\nRE: Journal"))
+  qqline(re_journ, col = "red")
+  # Year Q-Q
+  qqnorm(re_year, main = paste(model_name, "\nRE: Year"))
+  qqline(re_year, col = "red")
+  
+  # 3. Generate Dotplots (printed manually since they are lattice objects)
+  # Reset layout for dotplots (lattice handles its own layout)
+  par(mfrow = c(1, 1))
+  p1 <- dotplot(re_journ, main = paste(model_name, ": Journal Effects"))
+  p2 <- dotplot(re_year, main = paste(model_name, ": Year Effects"))
+  print(p1)
+  print(p2)
+}
+
+# To run on specific models from your list:
+selected_models <- c("cox8")
+for (m_name in selected_models) {
+  check_coxme_random(models[[m_name]], model_name = m_name)
+}
+
 ################################################################################
 
 # SEE RESIDUALS FOR EFFECT THAT NEEDS TIME-INTERACTIONS ----
@@ -503,6 +536,12 @@ check_collinearity(models$cox2) # low correlation
 check_collinearity(models$cox4) # low correlation
 check_collinearity(models$cox6) # low correlation
 
+# Inspect random effects
+selected_models <- c("cox2", "cox4", "cox6")
+for (m_name in selected_models) {
+  check_coxme_random(models[[m_name]], model_name = m_name)
+}
+
 ################################################################################
 
 # BREAK ANALYSES BY LOCATION: LENINGRAD AND MOSCOW ----
@@ -543,6 +582,12 @@ for (i in (transform)) { print(cox.zph(models$cox4, transform = i)) }
 # Multi-collinearity
 check_collinearity(models$cox2) # low correlation
 check_collinearity(models$cox4) # low correlation
+
+# Inspect random effects
+selected_models <- c("cox2", "cox4")
+for (m_name in selected_models) {
+  check_coxme_random(models[[m_name]], model_name = m_name)
+}
 
 ################################################################################
 
@@ -597,6 +642,12 @@ for (i in (transform)) { print(cox.zph(models$cox4, transform = i)) }
 # Multi-collinearity
 check_collinearity(models$cox2) # moderate correlation
 check_collinearity(models$cox4) # moderate correlation
+
+# Inspect random effects
+selected_models <- c("cox2", "cox4")
+for (m_name in selected_models) {
+  check_coxme_random(models[[m_name]], model_name = m_name)
+}
 
 ################################################################################
 
