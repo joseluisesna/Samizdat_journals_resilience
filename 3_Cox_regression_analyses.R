@@ -337,22 +337,22 @@ check_coxme_random <- function(model_obj, model_name = "Model") {
   # 2. Set up Q-Q Plots side-by-side
   par(mfrow = c(1, 2))
   # Journal Q-Q
-  qqnorm(re_journ, main = paste(model_name, "\nRE: Journal"))
+  qqnorm(re_journ, main = "Random Effects: Journal")
   qqline(re_journ, col = "red")
   # Year Q-Q
-  qqnorm(re_year, main = paste(model_name, "\nRE: Year"))
+  qqnorm(re_year, main = "Random Effects: Year")
   qqline(re_year, col = "red")
   
   # 3. Generate Dotplots (printed manually since they are lattice objects)
   # Reset layout for dotplots (lattice handles its own layout)
   par(mfrow = c(1, 1))
-  p1 <- dotplot(re_journ, main = paste(model_name, ": Journal Effects"))
-  p2 <- dotplot(re_year, main = paste(model_name, ": Year Effects"))
+  p1 <- dotplot(re_journ, main = "Journal Effects")
+  p2 <- dotplot(re_year, main = "Year Effects")
   print(p1)
   print(p2)
 }
 
-# To run on specific models from your list:
+# Run function
 selected_models <- c("cox8")
 for (m_name in selected_models) {
   check_coxme_random(models[[m_name]], model_name = m_name)
