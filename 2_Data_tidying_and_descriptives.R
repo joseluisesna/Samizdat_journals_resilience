@@ -7,7 +7,7 @@
 
 # R PACKAGES REQUIRED
 library(readxl) # for loading the xlsx file
-library(data.table);library(tidyverse);library(dplyr) # for data wrangling
+library(data.table);library(tidyverse) # for data wrangling
 library(ggpubr);library(RColorBrewer);library(scales) # for visualization purposes
 library(stringr) # for detection of text patterns
 library(maps) # for geopgraphic data
@@ -212,7 +212,7 @@ ggplot() +
   coord_fixed(ratio = 1.75,xlim = c(24,145),ylim = c(36,75)) + 
   scale_fill_manual(values = c('grey95','antiquewhite3')) +
   geom_point(data = static,aes(x=long,y=lat,size=N),color='red3',alpha=1/2) + 
-  labs(x='Longitude',y='Latitute',size='Periodicals') +
+  labs(x='Longitude',y='Latitude',size='Periodicals') +
   guides(fill = "none") + # Exclude fill from the legend
   theme(legend.position = 'top') 
 dev.off()
@@ -255,7 +255,7 @@ periodicals[,music := ifelse(str_detect(subject,'Music'),1,0)]
 periodicals[,music := factor(music, levels = c(0,1), labels = c('Else','Music'))]
 
 # 5) Number of participants/editors
-participants <- alist() # Create list where allocate all the information
+participants <- list() # Create list where allocate all the information
 # Extract information 
 for(i in seq_along(periodicals_details)){
   participants[[i]] <- data.table(periodicals_details[[i]]$editors)
@@ -336,11 +336,13 @@ participants <- rbindlist(
 # Filter to only keep records with actual names
 
 # Clean participant names (strange characters or first name after surname)
-participants[, Participant := str_remove_all(Participant, '\\\\"')]  # Remove all quotes (Russians hard sings)
-participants[c(230, 796), Participant]
-participants[c(230, 796), Participant := c("Luk''ianenko, Levko", "Pod''iapol'skii, Grigorii")]
-participants[c(790, 792), Participant]
-participants[c(790, 792), Participant := "Kriuchkov, G. K."]
+participants[, Participant := str_remove_all(Participant, '\\\\"')]  # Remove all quotes (Russian hard signs)
+participants[str_detect(Participant, regex("Luk.*ianenko", ignore_case = TRUE)),
+             Participant := "Luk''ianenko, Levko"]
+participants[str_detect(Participant, regex("Pod.*iapol", ignore_case = TRUE)),
+             Participant := "Pod''iapol'skii, Grigorii"]
+participants[str_detect(Participant, regex("Kriuchkov", ignore_case = TRUE)),
+             Participant := "Kriuchkov, G. K."]
 
 # Identify editors (more robust pattern matching)
 participants[, editor := fifelse(
@@ -565,6 +567,10 @@ chisq.test(x = observed, p = population_props) # within what expected
 
 # FOCUS ON LENINGRAD'S AND MOSCOW'S SCENCES ----
 
+tiff(filename="figures/Fig_leningrad_moscow.tiff",
+     width=24, height=18, units="cm",
+     compression="lzw", bg="white", res=1000)
+
 # Layout with three columns
 par(mfrow=c(1,2))
 
@@ -572,7 +578,7 @@ allIDs <- V(bip_graph)$name
 
 # Leningrad 
 leningrad_jour <- periodicals[str_detect(city,'Leningrad')]$id
-leningrad_part <- participants[str_detect(city,'Leningrad')]$Participant # participants in Moscow
+leningrad_part <- participants[str_detect(city,'Leningrad')]$Participant # participants in Leningrad
 leningrad <- c(leningrad_jour,leningrad_part)
 
 nodes_to_remove <- allIDs[!(allIDs %in% leningrad)] # to remove
@@ -632,6 +638,8 @@ legend("bottom", legend = c('Journal','Russian','Jewish','Ukrainian/Belarussian'
                             'Polish','Baltic','Others','Unknown ethnicity'),
        bty='n',col='grey25',
        pch=c(22,rep(21,7)), pt.bg=c('cornsilk2',cls2,'white'),ncol=2)
+
+dev.off()
 
 ################################################################################
 
@@ -986,7 +994,7 @@ fit_survival_model <- function(group_var, data) {
                  type = "kaplan-meier", error = 'greenwood')
   # Extract output
   hazarddata <- as.data.table(tidy(fit))
-  hazarddata$strata <- t(hazarddata[, str_split(strata, '=')])[, 2] # clear labels
+  hazarddata$strata <- str_split(hazarddata$strata, '=', simplify = TRUE)[, 2] # clear labels
   return(hazarddata)
 }
 
@@ -1034,7 +1042,7 @@ color_palettes <- rep('Blues',13)
 # Loop through group variables to fit models and generate plots
 plots <- list()
 for (i in seq_along(group_vars)) {
-  if(i %in% c("editors_cat","women","jews","nonrussians","prev_samizdat")){ # for the curve of number of participants, don't use inputted values
+  if(group_vars[i] %in% c("editors_cat","women","jews","nonrussians","prev_samizdat")){ # for the curve of number of participants, don't use imputed values
     hazarddata <- fit_survival_model(group_vars[i],periodical_year[!is.na(end) & !is.na(participants)])
   }else{
     hazarddata <- fit_survival_model(group_vars[i],periodical_year[!is.na(end)])

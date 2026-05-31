@@ -7,7 +7,7 @@
 
 # R PACKAGES REQUIRED
 library(tidyverse) # for data wrangling
-library(rvest) # for web data scrapping
+library(rvest) # for web scraping
 
 # Clean the environment
 rm(list = ls())
@@ -17,10 +17,7 @@ rm(list = ls())
 # DATA SCRAPING ----
 
 # Step 1: List of the URL sites where all periodicals listed
-urls <- list()
-for(i in 0:30){
-  urls[[i+1]] <- paste('https://samizdat.library.utoronto.ca/samizdat-periodicals?page=',i,sep='')
-}
+urls <- paste0('https://samizdat.library.utoronto.ca/samizdat-periodicals?page=', 0:30)
 
 # Step 2: Extract URLs of the titles within each page
 # Define a function to scrape hyperlinks from a single page
@@ -117,7 +114,7 @@ periodicals_details <- lapply(urls_periodicals,scrape_periodical_details)
 ################################################################################
 
 # Remove unnecesary objects
-rm(list=setdiff(ls(), c("periodicals_details"))) # remove unnecessary objects
+rm(list=setdiff(ls(), c("periodicals_details")))
 
 # Save image
 save.image('data/data1_samizdat_periodicals.RData')
