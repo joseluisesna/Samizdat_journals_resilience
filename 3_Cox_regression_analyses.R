@@ -853,8 +853,7 @@ dev.off()
 # Convert to data.frame (mice requires this)
 py_df <- as.data.frame(periodical_year)
 
-# Impute editors (raw count), then passively derive categorical dummies from it.
-# This preserves logical consistency: a case cannot simultaneously be in two categories.
+# Impute editors (raw count), then derive categorical dummies from it.
 # editors_unk becomes all-zero after imputation (no longer unknown), so is dropped from formula.
 init <- mice(py_df, maxit = 0, printFlag = FALSE)
 meth <- init$method
@@ -870,11 +869,8 @@ imp <- mice(py_df, m = 50, method = meth,
             predictorMatrix = init$predictorMatrix,
             maxit = 10, printFlag = FALSE)
 
-# Formula defined inline inside with() to avoid scoping issues.
 # editors_unk excluded — zero variance after imputation.
-# coxme (with random effects) used to match the main model specification.
 # mice::pool() does not support coxme, so Rubin's rules are applied manually.
-# Note: fitting coxme on each imputed dataset is slower than coxph.
 mi_models_re <- lapply(1:imp$m, function(i) {
   coxme(
     Surv(onset_eha, last_eha, closing) ~
