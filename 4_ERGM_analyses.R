@@ -264,7 +264,7 @@ plot.network(ntw2,
              edge.col = 'grey40')
 # Add legend
 legend("top", legend = c('49.5% (53/107) Journals address Rights/Politics',
-                         '55.2% (26/48) Ties include a Rights/Politics journal',
+                         '54.2% (26/48) Ties include a Rights/Politics journal',
                          '73.1% (19/26) Both journals are Rights/Politics'),
        bty='n',pch=20)
 dev.off()
@@ -427,9 +427,9 @@ formula5 <- paste(formula1, "+
                  nodefactor('pols') +
                  nodefactor('mino') +
                  nodefactor('reli') +
-                 nodematch('pols', level='Yes') +
-                 nodematch('reli', level='Yes') +
-                 nodematch('music', level='Yes')")
+                 nodematch('pols', levels='Yes') +
+                 nodematch('reli', levels='Yes') +
+                 nodematch('music', levels='Yes')")
 summary(as.formula(formula5))  # <-- music excluded excluded for high VIFs
 
 m5 <- ergm(formula = as.formula(formula5),
@@ -440,7 +440,7 @@ vif.ergm(m5) # VIFs
 # MODEL 6 (Plus journal size)
 # To add this factor, it is necessary to exclude journals with missing participant data
 miss_cases <- is.na(periodicals$participants)
-delete.vertices(journal_ntw, which(miss_cases))
+journal_ntw <- delete.vertices(journal_ntw, which(miss_cases))
 
 formula6 <- "journal_ntw ~ edges +
              edgecov(log_distance_matrix[!miss_cases,!miss_cases]) +
@@ -449,9 +449,9 @@ formula6 <- "journal_ntw ~ edges +
              nodefactor('pols') +
              nodefactor('mino') +
              nodefactor('reli')  +
-             nodematch('pols', level='Yes') +
-             nodematch('reli', level='Yes') +
-             nodematch('music', level='Yes') +
+             nodematch('pols', levels='Yes') +
+             nodematch('reli', levels='Yes') +
+             nodematch('music', levels='Yes') +
              nodecov('size_log') +
              edgecov(journ_size_diff_log[!miss_cases,!miss_cases])"
 summary(as.formula(formula6))
@@ -477,7 +477,7 @@ sum(x*(year_diff <= 5))/2 # 118
 forbidden_time <- year_diff > 10
 sum(forbidden_time) # 23,742 cells fixed
 
-delete.vertices(journal_ntw, which(miss_cases))
+journal_ntw <- delete.vertices(journal_ntw, which(miss_cases))
 constraint_ergm_extra <- ~ Dyads(fix = ~ edgecov(forbidden_time[!miss_cases,!miss_cases]))
 
 m7 <- ergm(formula = as.formula(formula6),
@@ -558,7 +558,7 @@ plot(gof(m10), normalize.reachability = TRUE)
 # LENINGRAD
 periodicals_leningrad <- periodicals[!is.na(city) & str_detect(city,'Leningrad')]
 miss_cases <- is.na(periodicals_leningrad$participants)
-delete.vertices(ntw1, which(miss_cases))
+ntw1 <- delete.vertices(ntw1, which(miss_cases))
 
 # Necessary for dyadic factors 
 leningrad_sample <- which(periodicals[,!is.na(city) & str_detect(city,'Leningrad') & !is.na(participants)])
@@ -611,7 +611,7 @@ plot(gof(m12), normalize.reachability = TRUE)
 # MOSCOW
 periodicals_moscow <- periodicals[!is.na(city) & str_detect(city,'Moscow')]
 miss_cases <- is.na(periodicals_moscow$participants)
-delete.vertices(ntw2, which(miss_cases))
+ntw2 <- delete.vertices(ntw2, which(miss_cases))
 
 # Necessary for dyadic factors 
 moscow_sample <- which(periodicals[,!is.na(city) & str_detect(city,'Moscow') & !is.na(participants)])
@@ -693,7 +693,7 @@ coeff_names <- c('Edges', # 1
 # Coefficient names per model
 coeff_names <- list(m0 = coeff_names[1],
                     m1 = coeff_names[1:4],
-                    m2 = c(coeff_names[1],'Same city x Can tie',coeff_names[3:4]),
+                    m2 = c(coeff_names[1],'Same city',coeff_names[3:4]),
                     m3 = coeff_names[1:8],
                     m4 = coeff_names[c(1:4,9:11)],
                     m5 = coeff_names[c(1:7,12:14)],
@@ -746,9 +746,9 @@ tab_models <- rbind(tab_models,
                     t(c('BIC',round(unlist(lapply(models,BIC)),2))),
                     use.names=FALSE)
 tab_models
-tab_models[-5,-c(3:4)] # remove unnecesary models and variable
+tab_models[effect != 'Same city', -c(3:4)] # remove unnecessary models and variable
 
-write.csv(tab_models[-5,-c(3:4)],'figures/ergm.resuls.csv')
+write.csv(tab_models[effect != 'Same city', -c(3:4)],'figures/ergm.results.csv')
 
 ################################################################################
 
@@ -789,6 +789,6 @@ tab_vif <- pivot_wider(
   as.data.table(.)
 tab_vif
 
-write.csv(tab_vif,'figures/ergm.resuls_vif.csv')
+write.csv(tab_vif,'figures/ergm.results_vif.csv')
 
 ################################################################################
