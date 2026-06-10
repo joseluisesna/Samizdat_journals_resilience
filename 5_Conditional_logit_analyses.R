@@ -33,30 +33,30 @@ theme_set(theme_paper)
 # 1. CREATE EDGELIST FROM BIPARTITE GRAPH ----
 # ============================================
 
-# Extract editor-journal connections
+# Extract participant-journal connections
 mtx <- as.matrix(as_adjacency_matrix(bip_graph))
 mtx <- mtx[rownames(mtx) %in% participants$Participant,
            colnames(mtx) %in% periodicals$id]
 mtx <- mtx[rowSums(mtx) > 1, ]  # Keep only  connecting multiple journals
 
-# Create editor-journal pairs
-editor_journal <- mtx %>%
+# Create participant-journal pairs
+participant_journal <- mtx %>%
   as.data.frame() %>%
-  mutate(editor = rownames(.)) %>%
-  pivot_longer(cols = -editor, names_to = "journal", values_to = "member") %>%
+  mutate(participant = rownames(.)) %>%
+  pivot_longer(cols = -participant, names_to = "journal", values_to = "member") %>%
   filter(member == 1) %>%
-  select(editor, journal)
+  select(participant, journal)
 
-# Create pairwise combinations of journals per editor
-edgelist <- editor_journal %>%
-  group_by(editor) %>%
+# Create pairwise combinations of journals per participant
+edgelist <- participant_journal %>%
+  group_by(participant) %>%
   summarise(combinations = list(combn(journal, 2, simplify = FALSE))) %>%
   unnest(combinations) %>%
   mutate(
     journal1 = sapply(combinations, `[`, 1),
     journal2 = sapply(combinations, `[`, 2)
   ) %>%
-  select(editor, journal1, journal2) %>%
+  select(participant, journal1, journal2) %>%
   as.data.table()
 
 # ============================================
@@ -72,11 +72,11 @@ edgelist[is.na(end.x), end.x := start.x]
 edgelist[is.na(end.y), end.y := start.y]
 # Expand memberships to person-year-journal timeline
 memberships <- rbind(
-  edgelist[, .(editor, journal = journal1, start = start.x, end = end.x)],
-  edgelist[, .(editor, journal = journal2, start = start.y, end = end.y)]
+  edgelist[, .(participant, journal = journal1, start = start.x, end = end.x)],
+  edgelist[, .(participant, journal = journal2, start = start.y, end = end.y)]
 ) %>% unique()
-# Sort memberships by editor, then by start year, then by end year
-setorder(memberships, editor, start, end)
+# Sort memberships by participant, then by start year, then by end year
+setorder(memberships, participant, start, end)
 # Create moves by looking at all membership pairs
 # Create moves by looking at consecutive memberships
 moves <- memberships[, {
@@ -141,23 +141,23 @@ moves <- memberships[, {
       rbindlist(potential_moves)
     }
   }
-}, by = editor]
+}, by = participant]
 
 # Remove duplicate moves (same sender-receiver pairs)
-moves <- unique(moves, by = c("editor", "sender", "receiver"))
+moves <- unique(moves, by = c("participant", "sender", "receiver"))
 # Remove reversals
 moves[, keep := TRUE]
-setorder(moves, editor, move_year)
-for (ed in unique(moves$editor)) {
-  editor_moves <- moves[editor == ed]
+setorder(moves, participant, move_year)
+for (ed in unique(moves$participant)) {
+  participant_moves <- moves[participant == ed]
   previous_moves <- character(0)
   
-  for (i in seq_len(nrow(editor_moves))) {
-    current_move <- paste(editor_moves$sender[i], editor_moves$receiver[i], sep = "->")
-    reverse_move <- paste(editor_moves$receiver[i], editor_moves$sender[i], sep = "->")
+  for (i in seq_len(nrow(participant_moves))) {
+    current_move <- paste(participant_moves$sender[i], participant_moves$receiver[i], sep = "->")
+    reverse_move <- paste(participant_moves$receiver[i], participant_moves$sender[i], sep = "->")
     
     if (reverse_move %in% previous_moves) {
-      moves[editor == ed][i, keep := FALSE]
+      moves[participant == ed][i, keep := FALSE]
     } else {
       previous_moves <- c(previous_moves, current_move)
     }
@@ -165,13 +165,13 @@ for (ed in unique(moves$editor)) {
 }
 moves <- moves[keep == TRUE]
 # Final clean dataset
-moves <- moves[, .(editor, sender, receiver, move_year)]
+moves <- moves[, .(participant, sender, receiver, move_year)]
 moves[, id := 1:.N]
 
 # Some descriptives
 nrow(moves) # 150  moves
-moves[,length(unique(editor))] # 110 editors
-moves[,table(table(editor))] # Mostly one move per editor
+moves[,length(unique(participant))] # 110 participants
+moves[,table(table(participant))] # Mostly one move per participant
 
 # ============================================
 # 3. ALL POTENTIAL ALTERNATIVES ----
@@ -196,7 +196,7 @@ choice_set <- moves[, {
     receiver_option = available_journals,
     chosen = as.integer(available_journals == receiver)
   )
-}, by = .(id, editor, sender, receiver)]
+}, by = .(id, participant, sender, receiver)]
 
 # ============================================
 # 4. ADD JOURNAL CHARACTERISTICS ----
@@ -205,7 +205,7 @@ choice_set <- moves[, {
 # Select relevant variables
 journal_vars <- periodicals[, .(
   id, moscow, leningrad, country, start,
-  politics, minorities, religion, music, editors
+  politics, minorities, religion, music, participants
 )]
 
 # Turn into 0-1 factor form
@@ -238,17 +238,20 @@ choice_set <- add_journal_vars(choice_set, 'receiver', '_receiver')
 choice_set <- add_journal_vars(choice_set, 'receiver_option', '')
 
 # ============================================
-# 5. ADJUST EDITOR COUNTS ----
+# 5. ADJUST PARTICIPANT COUNTS ----
 # ============================================
 
-# Subtract the moving editor from receiver_option only when chosen
-choice_set[, editors := ifelse(chosen == 1, editors - 1, editors)]
+# Subtract the moving participant from receiver_option only when chosen
+choice_set[, participants := ifelse(chosen == 1, participants - 1, participants)]
 
 # Use logarithm (adding 1 to handle zeros)
 choice_set[, `:=`(
-  editors_sender_log = log(editors_sender), # editors_sender cannot be zero
-  editors_log = log(editors + 1) # after substracting 1, this can be zero
+  participants_sender_log = log(participants_sender), # participants_sender cannot be zero
+  participants_log = log(participants + 1) # after substracting 1, this can be zero
 )]
+
+# Absolute difference in journal size (mirrors ERGM's journ_size_diff_log)
+choice_set[, participants_diff_log := log(abs(participants_sender - participants) + 1)]
 
 # ============================================
 # 6. ADD GEOGRAPHICAL DISTANCES ----
@@ -301,6 +304,9 @@ choice_set[chosen == 1,table(minorities_sender, minorities_receiver)]
 choice_set[chosen == 1,table(religion_sender, religion_receiver)]
 choice_set[chosen == 1,table(music_sender, music_receiver)]
 
+# Temporal gap between journals (mirrors ERGM's log_year_diff)
+choice_set[, year_diff_log := log(abs(start_sender - start) + 1)]
+
 # Homophily indicators (same category in sender and receiver)
 choice_set[, `:=`(
   btw_politics = as.integer(politics_sender == '1' & politics == '1'),
@@ -312,7 +318,7 @@ choice_set[, `:=`(
 # In Moscow and Leningrad
 choice_set[, `:=`(
   in_leningrad = as.integer(leningrad_sender == 'Leningrad' & leningrad == 'Leningrad'),
-  in_moscow = as.integer(moscow_sender == 'Moscow' & moscow_sender == 'Moscow')
+  in_moscow = as.integer(moscow_sender == 'Moscow' & moscow == 'Moscow')
 )]
 
 # Politics Moscow and Leningrad
@@ -333,7 +339,7 @@ cat("\n=== DATA QUALITY CHECKS ===\n")
 # Check for missing values
 cat("\nMissing values:\n")
 print(colSums(is.na(choice_set[, .(distance_log, start,
-                                   editors_log, editors_sender_log,
+                                   participants_log, participants_sender_log,
                                    btw_politics, btw_minorities,
                                    btw_religion, btw_music)])))
 
@@ -346,7 +352,7 @@ cat("\nWithin-choice-set variance (should be > 0):\n")
 variance_check <- choice_set[, .(
   var_distance = var(distance_log, na.rm = TRUE),
   var_start = var(start, na.rm = TRUE),
-  var_editors = var(editors_log, na.rm = TRUE),
+  var_participants = var(participants_log, na.rm = TRUE),
   var_btw_pol = var(btw_politics, na.rm = TRUE),
   var_btw_min = var(btw_minorities, na.rm = TRUE), 
   var_btw_rel = var(btw_religion, na.rm = TRUE), 
@@ -360,8 +366,8 @@ print(colSums(variance_check[, -1] == 0, na.rm = TRUE))
 cat("\nSummary of standardized variables:\n")
 print(summary(choice_set[, .(distance_log, 
                              start,
-                             editors_log, 
-                             editors_sender_log)]))
+                             participants_log, 
+                             participants_sender_log)]))
 
 cat("\nHomophily variable distributions:\n")
 print(choice_set[, .(
@@ -409,46 +415,36 @@ reduce_choice_set <- function(data, max_alternatives = 5, seed = 0708) {
 }
 
 # Use only complete cases
-comp_cases <- complete.cases(choice_set[,.(distance,start,start_sender,editors_sender,editors)])
+comp_cases <- complete.cases(choice_set[,.(distance,start,start_sender,participants_sender,participants)])
 choice_set <- choice_set[comp_cases,]
 
-# Apply filters
-choice_set_500 <- filter_distance(choice_set, max_distance = 500)
-choice_set_100 <- filter_distance(choice_set, max_distance = 100)
+# Apply 160km filter (~100 miles, matching ERGM spatial constraint)
+choice_set_160 <- filter_distance(choice_set, max_distance = 160)
 
 # Apply reduction to all datasets
 choice_set_reduced <- reduce_choice_set(choice_set)
-choice_set_500_reduced <- reduce_choice_set(choice_set_500)
-choice_set_100_reduced <- reduce_choice_set(choice_set_100)
+choice_set_160_reduced <- reduce_choice_set(choice_set_160)
 
-# Verify the reduction for all datasets
+# Verify the reduction
 summarize_choice_set <- function(data, name) {
-  data %>% 
-    group_by(id) %>% 
+  data %>%
+    group_by(id) %>%
     summarise(!!name := n()) %>%
     ungroup()
 }
 
-# Create summaries
 summaries <- list(
   full = summarize_choice_set(choice_set, "N_full"),
   full_reduced = summarize_choice_set(choice_set_reduced, "N_full_reduced"),
-  cs_500 = summarize_choice_set(choice_set_500, "N_500"),
-  cs_500_reduced = summarize_choice_set(choice_set_500_reduced, "N_500_reduced"),
-  cs_100 = summarize_choice_set(choice_set_100, "N_100"),
-  cs_100_reduced = summarize_choice_set(choice_set_100_reduced, "N_100_reduced")
+  cs_160 = summarize_choice_set(choice_set_160, "N_160"),
+  cs_160_reduced = summarize_choice_set(choice_set_160_reduced, "N_160_reduced")
 )
 
-# Merge all summaries
 final_df <- Reduce(function(x, y) left_join(x, y, by = 'id'), summaries)
 
-# View results
 head(final_df, 12)
-
-# View options per journal
 table(final_df$N_full_reduced, useNA = 'always')
-table(final_df$N_500_reduced, useNA = 'always')
-table(final_df$N_100_reduced, useNA = 'always')
+table(final_df$N_160_reduced, useNA = 'always')
 
 # ============================================
 # STANDARDIZE NUMERIC VARIABLES ----
@@ -457,41 +453,45 @@ table(final_df$N_100_reduced, useNA = 'always')
 # Define choice sets
 choice_sets <- list(
   full = choice_set_reduced,
-  cs_500 = choice_set_500_reduced,
-  cs_100 = choice_set_100_reduced
+  cs_160 = choice_set_160_reduced
 )
 
-# Apply standardization to each dataset
+# Apply standardization
 for (dataset_name in names(choice_sets)) {
-  
-  # Get the current dataset
   dt <- choice_sets[[dataset_name]]
-  
-  # Standardize across entire dataset (NOT per editor!)
+
+  # Standardize across entire dataset (NOT per participant!)
   dt[, `:=`(
     distance_log_z = as.numeric(scale(distance_log)),
-    editors_log_z = as.numeric(scale(editors_log)),
-    editors_sender_log_z = as.numeric(scale(editors_sender_log)),
-    start_sender_z = as.numeric(scale(start_sender)),
-    start_z = as.numeric(scale(start))
+    start_z = as.numeric(scale(start)),
+    year_diff_log_z = as.numeric(scale(year_diff_log)),
+    participants_log_z = as.numeric(scale(participants_log)),
+    participants_diff_log_z = as.numeric(scale(participants_diff_log))
   )]
-  
-  # Create interaction terms between start years and between editors
-  dt[, `:=`(
-    start_int = start_z * start_sender_z,
-    editors_log_int = editors_log_z * editors_sender_log_z
-  )]
-  
-  # Update the list (in case you're working with copies)
+
   choice_sets[[dataset_name]] <- dt
 }
 
-# Use always thre reduced versions
 choice_set <- choice_sets$full
-choice_set_500 <- choice_sets$cs_500
-choice_set_100 <- choice_sets$cs_100
+choice_set_160 <- choice_sets$cs_160
 
-rm(choice_set_reduced);rm(choice_set_500_reduced);rm(choice_set_100_reduced)
+rm(choice_set_reduced);rm(choice_set_160_reduced)
+
+# City subsets (mirrors ERGM approach of running separate models per city)
+# Filter by sender city; re-standardize within each subset
+standardize_vars <- function(dt) {
+  dt[, `:=`(
+    distance_log_z = as.numeric(scale(distance_log)),
+    start_z = as.numeric(scale(start)),
+    year_diff_log_z = as.numeric(scale(year_diff_log)),
+    participants_log_z = as.numeric(scale(participants_log)),
+    participants_diff_log_z = as.numeric(scale(participants_diff_log))
+  )]
+  dt
+}
+
+choice_set_leningrad <- standardize_vars(choice_set[leningrad_sender == 'Leningrad'])
+choice_set_moscow <- standardize_vars(choice_set[moscow_sender == 'Moscow'])
 
 ################################################################################
 
@@ -514,34 +514,26 @@ choice_set <- choice_set %>%
          btw_politics_moscow_cat = as.factor(btw_politics_moscow))
 
 # Summary statistic of actual movements
-datasummary_skim(choice_set[chosen == '1',.(distance_log, start, start_int,
-                                            editors_log, editors_log_int,
+datasummary_skim(choice_set[chosen == '1',.(distance_log, start, year_diff_log,
+                                            participants_log, participants_diff_log,
                                             politics, minorities, religion, music,
-                                            btw_politics_cat, btw_minorities_cat, 
-                                            btw_religion_cat, btw_music_cat,
-                                            in_leningrad_cat, in_moscow_cat,
-                                            politics_leningrad_cat,politics_moscow_cat,
-                                            btw_politics_leningrad_cat,btw_politics_moscow_cat)])
+                                            btw_politics_cat, btw_minorities_cat,
+                                            btw_religion_cat, btw_music_cat)])
 
 # Summary statistic of whole choice set
-datasummary_skim(choice_set[,.(chosen_cat, distance_log, start, start_int,
-                               editors_log, editors_log_int,
+datasummary_skim(choice_set[,.(chosen_cat, distance_log, start, year_diff_log,
+                               participants_log, participants_diff_log,
                                politics, minorities, religion, music,
-                               btw_politics_cat, btw_minorities_cat, 
-                               btw_religion_cat, btw_music_cat,
-                               in_leningrad_cat, in_moscow_cat,
-                               politics_leningrad_cat,politics_moscow_cat,
-                               btw_politics_leningrad_cat,btw_politics_moscow_cat)])
+                               btw_politics_cat, btw_minorities_cat,
+                               btw_religion_cat, btw_music_cat)])
 
 # Bivariate descriptive
 p1 <- ggcorrmat(
-  data = choice_set %>% 
-    dplyr::select(chosen, distance_log_z, start_z, start_int,
-                  editors_log_z, editors_log_int,
+  data = choice_set %>%
+    dplyr::select(chosen, distance_log_z, start_z, year_diff_log_z,
+                  participants_log_z, participants_diff_log_z,
                   politics, minorities, religion, music,
-                  btw_politics,
-                  politics_leningrad,politics_moscow,
-                  btw_politics_leningrad, btw_politics_moscow) %>%
+                  btw_politics, btw_religion, btw_music) %>%
     mutate(across(everything(), as.numeric)) %>%
     as.data.table(.),
   type='parametric',
@@ -551,13 +543,11 @@ p1 <- ggcorrmat(
 )
 
 # Add labels
-lbs <- c("Journal choice","Distance in km (ln)", 
-         "Start year", "Start year x Start year (previous journal)",
-         "Editors (ln)", "Editors (ln) x Editors (previous journal) (ln)",
+lbs <- c("Journal choice", "Distance in km (ln)",
+         "Start year", "Temporal gap (ln)",
+         "Participants (ln)", "Difference in participants (ln)",
          "Rights/Politics", "Minorities", "Religion/Philosophy", "Music",
-         "Between Rights/Politics",
-         "Rights/Politics in Leningrad","Rights/Politics in Moscow",
-         "Between Rights/Politics in Leningrad","Between Rights/Politics in Moscow")
+         "Between Rights/Politics", "Between Religion/Philosophy", "Between Music")
 
 tiff(filename="figures/Fig12.tiff",
      width=20, height=20,units="cm", 
@@ -575,55 +565,57 @@ dev.off()
 # CONDITIONAL LOGIT MODELS ----
 # ============================================
 
-# Define model formulas
-formulas <- list(
-  m1 = chosen ~ distance_log_z + start_z + start_int +
-    editors_log_z + editors_log_int +
-    politics + minorities + religion + music + 
-    strata(id),
-  m2 = chosen ~ distance_log_z + start_z + start_int +
-    editors_log_z + editors_log_int +
-    politics + minorities + religion + music +
-    btw_politics +  
-    strata(id),
-  m3 = chosen ~ distance_log_z + start_z + start_int +
-    editors_log_z + editors_log_int +
-    politics + minorities + religion + music +
-    btw_politics + 
-    politics_leningrad + politics_moscow + 
-    strata(id)
+# Base formula (mirrors the final ERGM model)
+formula_base <- chosen ~ distance_log_z + start_z + year_diff_log_z +
+  politics + minorities + religion + #music + # no within-choice-set variance
+  btw_politics + btw_religion + btw_music +
+  participants_log_z + participants_diff_log_z +
+  strata(id)
+
+# Leningrad: no minorities, no distance (always zero within city)
+formula_leningrad <- chosen ~ start_z + year_diff_log_z +
+  politics + religion + #music + # no within-choice-set variance
+  btw_politics + btw_religion + btw_music +
+  participants_log_z + participants_diff_log_z +
+  strata(id)
+
+# Moscow: no btw_religion, no distance (always zero within city)
+formula_moscow <- chosen ~ start_z + year_diff_log_z +
+  politics + minorities + religion + #music + # no within-choice-set variance
+  btw_politics + btw_music +
+  participants_log_z + participants_diff_log_z +
+  strata(id)
+
+formulas_by_dataset <- list(
+  full = formula_base,
+  cs_160 = formula_base,
+  leningrad = formula_leningrad,
+  moscow = formula_moscow
 )
 
-# Models' labels
-lbs <- c('Basic', 'Thematic homophily', 'Politics x Moscow/Leningrad')
+lbs_datasets <- c("All journals", "<=160km", "Leningrad", "Moscow")
+all_choice_sets <- list(
+  full = choice_set,
+  cs_160 = choice_set_160,
+  leningrad = choice_set_leningrad,
+  moscow = choice_set_moscow
+)
 
-# Run all models across all datasets
+# Run model across all four datasets
 models <- list()
-
-for (dataset_name in names(choice_sets)) {
-  cat(sprintf("\n=== Running models on %s ===\n", dataset_name))
-  models[[dataset_name]] <- list()
-  
-  for (i in 1:length(formulas)) {
-    model_name <- paste0("m", i)
-    cat(sprintf("  %s: %s\n", model_name, lbs[i]))
-    
-    models[[dataset_name]][[model_name]] <- clogit(
-      formula = formulas[[i]],
-      data = choice_sets[[dataset_name]],
-      method = "exact"
-    )
-  }
+for (dataset_name in names(all_choice_sets)) {
+  cat(sprintf("  Running clogit on %s\n", dataset_name))
+  models[[dataset_name]] <- clogit(
+    formula = formulas_by_dataset[[dataset_name]],
+    data = all_choice_sets[[dataset_name]],
+    method = "exact"
+  )
 }
 
-lbs <- c("Choice set: All active journals",
-         "Choice set <= 500km",
-         "Choice set <= 100km")
-
 # Plot results
-sjPlot::tab_model(c(models$full, models$cs_500, models$cs_100),
+sjPlot::tab_model(models,
                   show.se=TRUE,show.ci=FALSE,digits=2,
-                  dv.labels=rep(lbs, each = 3))
+                  dv.labels=lbs_datasets)
 
 ################################################################################
 
@@ -631,51 +623,41 @@ sjPlot::tab_model(c(models$full, models$cs_500, models$cs_100),
 # CONDITIONAL LOGIT MODELS WITH RANDOM EFFECT ----
 # ============================================
 
-# Define model formulas for mclogit with random effects
-formulas_mclogit <- list(
-  m1 = cbind(chosen, id) ~ distance_log_z + start_z + start_int +
-    editors_log_z + editors_log_int +
-    politics + minorities + religion + music,
-  
-  m2 = cbind(chosen, id) ~ distance_log_z + start_z + start_int +
-    editors_log_z + editors_log_int +
-    politics + minorities + religion + music +
-    btw_politics,
-  
-  m3 = cbind(chosen, id) ~ distance_log_z + start_z + start_int +
-    editors_log_z + editors_log_int +
-    politics + minorities + religion + music +
-    btw_politics + 
-    politics_leningrad + politics_moscow
+formulas_mclogit_by_dataset <- list(
+  full      = cbind(chosen, id) ~ distance_log_z + start_z + year_diff_log_z +
+    politics + minorities + religion + #music + # no within-choice-set variance
+    btw_politics + btw_religion + btw_music +
+    participants_log_z + participants_diff_log_z,
+  cs_160    = cbind(chosen, id) ~ distance_log_z + start_z + year_diff_log_z +
+    politics + minorities + religion + #music + # no within-choice-set variance
+    btw_politics + btw_religion + btw_music +
+    participants_log_z + participants_diff_log_z,
+  leningrad = cbind(chosen, id) ~ start_z + year_diff_log_z +
+    politics + religion + #music + # no within-choice-set variance
+    btw_politics + btw_religion + btw_music +
+    participants_log_z + participants_diff_log_z,
+  moscow    = cbind(chosen, id) ~ start_z + year_diff_log_z +
+    politics + minorities + religion + #music + # no within-choice-set variance
+    btw_politics + btw_music +
+    participants_log_z + participants_diff_log_z
 )
 
-# Run models with random effects for editor
+# Run models with random effects for receiver journal, across all four datasets
 models_mclogit <- list()
 
-for (dataset_name in names(choice_sets)) {
-  cat(sprintf("\n=== Running mclogit models on %s ===\n", dataset_name))
-  models_mclogit[[dataset_name]] <- list()
-  
-  for (i in 1:length(formulas_mclogit)) {
-    model_name <- paste0("m", i)
-    cat(sprintf("  %s: %s\n", model_name, lbs[i]))
-    
-    models_mclogit[[dataset_name]][[model_name]] <- mclogit(
-      formula = formulas_mclogit[[i]],
-      data = choice_sets[[dataset_name]],
-      random = ~ 1 | receiver_option  # Random intercept by editor
-    )
-  }
+for (dataset_name in names(all_choice_sets)) {
+  cat(sprintf("  Running mclogit on %s\n", dataset_name))
+  models_mclogit[[dataset_name]] <- mclogit(
+    formula = formulas_mclogit_by_dataset[[dataset_name]],
+    data = all_choice_sets[[dataset_name]],
+    random = ~ 1 | receiver_option
+  )
 }
 
-lbs <- c("Choice set: All active journals",
-         "Choice set <= 500km",
-         "Choice set <= 100km")
-
 # Plot results
-sjPlot::tab_model(c(models_mclogit$full, models_mclogit$cs_500, models_mclogit$cs_100),
+sjPlot::tab_model(models_mclogit,
                   show.se=TRUE,show.ci=FALSE,digits=2,
-                  dv.labels=rep(lbs, each = 3))
+                  dv.labels=lbs_datasets)
 
 ################################################################################
 
@@ -683,54 +665,45 @@ sjPlot::tab_model(c(models_mclogit$full, models_mclogit$cs_500, models_mclogit$c
 # MULTILEVEL MODELS ----
 # ============================================
 
-# Define model formulas
-model_formulas <- list(
-  m1 = chosen ~ distance_log_z + 
-    start_z + start_int +
-    editors_log_z + editors_log_int + 
-    politics + minorities + religion + music +
-    (1 | id) + (1 | editor) + (1 | sender) + (1 | receiver),
-  m2 = chosen ~ distance_log_z + 
-    start_z + start_int +
-    editors_log_z + editors_log_int + 
-    politics + minorities + religion + music +
-    btw_politics +
-    (1 | id) + (1 | editor) + (1 | sender) + (1 | receiver),
-  m3 = chosen ~ distance_log_z + 
-    start_z + start_int +
-    editors_log_z + editors_log_int + 
-    politics + minorities + religion + music +
-    btw_politics +
-    politics_leningrad + politics_moscow +
-    (1 | id) + (1 | editor) + (1 | sender) + (1 | receiver),
-  m4 = chosen ~ distance_log_z + 
-    start_z + start_int +
-    editors_log_z + editors_log_int + 
-    politics + minorities + religion + music +
-    btw_politics +
-    politics_leningrad + politics_moscow +
-    btw_politics_leningrad + btw_politics_moscow +
-    (1 | id) + (1 | editor) + (1 | sender) + (1 | receiver)
+formulas_glmer_by_dataset <- list(
+  full      = chosen ~ distance_log_z + start_z + year_diff_log_z +
+    politics + minorities + religion + #music + # no within-choice-set variance
+    btw_politics + btw_religion + btw_music +
+    participants_log_z + participants_diff_log_z +
+    (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver),
+  cs_160    = chosen ~ distance_log_z + start_z + year_diff_log_z +
+    politics + minorities + religion + #music + # no within-choice-set variance
+    btw_politics + btw_religion + btw_music +
+    participants_log_z + participants_diff_log_z +
+    (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver),
+  leningrad = chosen ~ start_z + year_diff_log_z +
+    politics + religion + #music + # no within-choice-set variance
+    btw_politics + btw_religion + btw_music +
+    participants_log_z + participants_diff_log_z +
+    (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver),
+  moscow    = chosen ~ start_z + year_diff_log_z +
+    politics + minorities + religion + #music + # no within-choice-set variance
+    btw_politics + btw_music +
+    participants_log_z + participants_diff_log_z +
+    (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver)
 )
 
-# Fit all models on all choice sets
+# Fit model across all four datasets
 ml_models <- list()
 
-for (cs_name in names(choice_sets)) {
-  for (model_name in names(model_formulas)) {
-    cat(sprintf("Fitting %s on %s...\n", model_name, cs_name))
-    
-    ml_models[[paste(cs_name, model_name, sep = "_")]] <- 
-      glmer(model_formulas[[model_name]], 
-            data = choice_sets[[cs_name]], 
-            family = binomial(link = 'logit'))
-  }
+for (cs_name in names(all_choice_sets)) {
+  cat(sprintf("Fitting glmer on %s...\n", cs_name))
+  ml_models[[cs_name]] <- glmer(
+    formulas_glmer_by_dataset[[cs_name]],
+    data = all_choice_sets[[cs_name]],
+    family = binomial(link = 'logit')
+  )
 }
 
 # View models
 sjPlot::tab_model(ml_models,
                   show.se=TRUE,show.ci=FALSE,digits=2,
-                  dv.labels=rep(lbs, each = 4))
+                  dv.labels=lbs_datasets)
 
 ################################################################################
 
@@ -743,35 +716,45 @@ fixed_effects_prior <- set_prior("normal(0, 2)", class = "b")
 random_effects_prior <- set_prior("student_t(3, 0, 1)", class = "sd")
 my_priors <- c(fixed_effects_prior, random_effects_prior)
 
-# Define model formulas for Bayesian estimation
-bayes_formulas <- list(
-  full_model = bf(chosen ~ distance_log_z + 
-                    start_z + start_int +
-                    editors_log_z + editors_log_int + 
-                    politics + minorities + religion + music +
-                    btw_politics +
-                    politics_leningrad + politics_moscow +
-                    btw_politics_leningrad + btw_politics_moscow +
-                    (1 | id) + (1 | editor) + (1 | sender) + (1 | receiver))
+bayes_formulas_by_dataset <- list(
+  full      = bf(chosen ~ distance_log_z + start_z + year_diff_log_z +
+    politics + minorities + religion + #music + # no within-choice-set variance
+    btw_politics + btw_religion + btw_music +
+    participants_log_z + participants_diff_log_z +
+    (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver)),
+  cs_160    = bf(chosen ~ distance_log_z + start_z + year_diff_log_z +
+    politics + minorities + religion + #music + # no within-choice-set variance
+    btw_politics + btw_religion + btw_music +
+    participants_log_z + participants_diff_log_z +
+    (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver)),
+  leningrad = bf(chosen ~ start_z + year_diff_log_z +
+    politics + religion + #music + # no within-choice-set variance
+    btw_politics + btw_religion + btw_music +
+    participants_log_z + participants_diff_log_z +
+    (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver)),
+  moscow    = bf(chosen ~ start_z + year_diff_log_z +
+    politics + minorities + religion + #music + # no within-choice-set variance
+    btw_politics + btw_music +
+    participants_log_z + participants_diff_log_z +
+    (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver))
 )
 
-# Fit all Bayesian models on all choice sets
+# Fit Bayesian model across all four datasets
 bayes_models <- list()
-model_name <- "full_model"  # Define model_name before using it
 
-for(cs_name in names(choice_sets)) {
-  cat(sprintf("Fitting Bayesian %s on %s...\n", model_name, cs_name))
-  
-  bayes_models[[paste(cs_name, model_name, sep = "_")]] <- 
+for(cs_name in names(all_choice_sets)) {
+  cat(sprintf("Fitting Bayesian model on %s...\n", cs_name))
+
+  bayes_models[[cs_name]] <-
     brm(
-      formula = bayes_formulas[[model_name]],
+      formula = bayes_formulas_by_dataset[[cs_name]],
       family = bernoulli(link = "logit"),
       prior = my_priors,
       cores = parallel::detectCores(),
-      chains = 8, 
+      chains = 8,
       iter = 2000,
       warmup = 1000,
-      data = choice_sets[[cs_name]],
+      data = all_choice_sets[[cs_name]],
       seed = 0708
     )
 }
@@ -782,10 +765,6 @@ saveRDS(bayes_models, "bayes_logit_models.rds") # save the models
 # ============================================
 # VISUALIZE THE RESULTS ----
 # ============================================
-
-# Plot results
-sjPlot::tab_model(bayes_models,
-                  show.se=TRUE,show.ci=FALSE,digits=2)
 
 # Function to visualize results
 plot_colored_intervals <- function(fixef, new_names, exclude_intercept = TRUE, show_y_axis = TRUE) {
@@ -862,51 +841,58 @@ plot_colored_intervals <- function(fixef, new_names, exclude_intercept = TRUE, s
 
 # Visualize the results
 # Names of the coefficients to be displayed
-model_params <- c("Intercept",
-                  "Distance in km (ln)", 
-                  "Start year",
-                  "Start year × Start year (previous journal)",
-                  "Editors (ln)",
-                  "Editors (ln) x Editors (previous journal) (ln)",
-                  "Rights/Politics",
-                  "Minorities",
-                  "Religion/Philosophy",
-                  "Music",
-                  "Between Rights/Politics",
-                  "Rights/Politics in Leningrad",
-                  "Rights/Politics in Moscow",
-                  "Between Rights/Politics in Leningrad",
-                  "Between Rights/Politics in Moscow")
+# m1 (ERGM mirror) params
+model_params_m1 <- c("Intercept",
+                     "Distance in km (ln)",
+                     "Start year",
+                     "Temporal gap (ln)",
+                     "Rights/Politics",
+                     "Minorities",
+                     "Religion/Philosophy",
+                     "Between Rights/Politics",
+                     "Between Religion/Philosophy",
+                     "Between Music",
+                     "Participants (ln)",
+                     "Difference in participants (ln)")
 
-# Loop through all three models
+# Leningrad: no Distance, no Minorities
+model_params_leningrad <- model_params_m1[!model_params_m1 %in% c("Distance in km (ln)", "Minorities")]
+# Moscow: no Distance, no Between Religion/Philosophy
+model_params_moscow    <- model_params_m1[!model_params_m1 %in% c("Distance in km (ln)", "Between Religion/Philosophy")]
+
+params_by_dataset <- list(
+  full = model_params_m1, cs_160 = model_params_m1,
+  leningrad = model_params_leningrad, moscow = model_params_moscow
+)
+
+subtitles <- list(
+  expression(bold('All journals')),
+  expression(bold('<=100 miles')),
+  expression(bold('Leningrad')),
+  expression(bold('Moscow'))
+)
+
 plots <- list()
 for(i in seq_along(bayes_models)) {
-  # Extract variables
+  cs_name <- names(bayes_models)[i]
   all_vars <- variables(bayes_models[[i]])
   b_vars <- grep("^b_", all_vars, value = TRUE)
   fixef_samples <- as.matrix(bayes_models[[i]], variable = b_vars)
-  
-  # Create labels
+
   new_names <- data.frame(
     comp_names = colnames(fixef_samples),
-    names = model_params)
-  
-  # Create plot - only show y-axis for first plot
-  plots[[i]] <- plot_colored_intervals(fixef_samples, new_names = new_names, show_y_axis = (i == 1))
+    names = params_by_dataset[[cs_name]])
+
+  plots[[i]] <- plot_colored_intervals(fixef_samples, new_names = new_names, show_y_axis = TRUE)
+  plots[[i]] <- plots[[i]] + labs(subtitle = subtitles[[i]])
 }
 
-# Add subtitles 
-plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('Active journals')))
-plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('Active journals within 500km')))
-plots[[3]] <- plots[[3]] + labs(subtitle = expression(bold('Active journals within 100km')))
-
-# Export visualization
+# Export visualization: 2 rows x 2 cols (row = full/160km, leningrad/moscow)
 tiff(filename="figures/Fig13.tiff",
-     width=24, height=10,units="cm", 
+     width=20, height=16,units="cm",
      compression="lzw",bg="white",res=1000)
 ggarrange(plotlist = plots,
-          nrow = 1, ncol = 3,
-          widths = c(2, 1, 1)) 
+          nrow = 2, ncol = 2)
 dev.off()
 
 ################################################################################
