@@ -8,7 +8,7 @@
 # R PACKAGES REQUIRED
 library(data.table);library(tidyverse) # for data wrangling
 library(modelsummary);library(ggstatsplot);library(scales);library(sjPlot) # for summarizing data
-library(ggpubr);library(RColorBrewer);library(patchwork) # for visualization purposes
+library(ggpubr);library(RColorBrewer);library(patchwork);library(gridExtra) # for visualization purposes
 library(stringr) # for detection of text patterns
 library(survival) # for event-history analyses
 library(coxme) # for mixed-effects event-history analyses
@@ -267,29 +267,28 @@ composition_vars <- c("women", "jews", "nonrussians","prev_samizdat","prev_samiz
 # Fit models ----
 models <- list(
   cox1 = coxme(
-    build_cox_formula(time_vars,
+    build_cox_formula(1,
                       '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox2 = coxme(
+    build_cox_formula(time_vars,
+                      '(1|id)','(1|last)'),
+    data = periodical_year,ties = 'efron'),
+  cox3 = coxme(
     build_cox_formula(time_vars, repression_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),  
-  cox3 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars,
-                      '(1|id)','(1|last)'),
-    data = periodical_year,ties = 'efron'),
   cox4 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
+    build_cox_formula(time_vars, repression_vars, location_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox5 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      'splines::ns(editors_log,df=2)',
                       '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox6 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      editors_var,
+                      'splines::ns(editors_log,df=2)',
                       '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox7 = coxme(
@@ -305,8 +304,9 @@ models <- list(
 )
 
 # Visualize results
-sjPlot::tab_model(models,show.se=TRUE,show.ci=FALSE,digits=2,
-                  dv.labels=paste('Model',c(1:8),sep=' '))
+sjPlot::tab_model(models[2:8],show.se=TRUE,show.ci=FALSE,digits=2,
+                  dv.labels=paste('Model',c(2:8),sep=' '))
+models$cox1 # the empty model cannot be plotted with sjPlot
 
 # GOF indicators
 lapply(models,performance)
@@ -324,25 +324,103 @@ check_model(models$cox8,residual_type = 'normal')
 check_coxme_random <- function(model_obj, model_name = "Model") {
   # 1. Extract Random Effects
   re <- ranef(model_obj)
-  re_journ <- re$id # journal ID
+  re_journ <- re$id   # journal ID
   re_year  <- re$last # year
   
-  # 2. Set up Q-Q Plots side-by-side
+  # 2. Sort from most negative (left) to most positive (right)
+  re_journ_sorted <- sort(re_journ)
+  re_year_sorted  <- sort(re_year)
+  
+  # 3. Q-Q Plots exported as TIFF
+  tiff(filename = "figures/Fig_diagnostic_QQ.tiff",
+       width = 22, height = 12, units = "cm",
+       compression = "lzw", bg = "white", res = 1000)
   par(mfrow = c(1, 2))
-  # Journal Q-Q
   qqnorm(re_journ, main = "Random Effects: Journal")
   qqline(re_journ, col = "red")
-  # Year Q-Q
   qqnorm(re_year, main = "Random Effects: Year")
   qqline(re_year, col = "red")
+  dev.off()
   
-  # 3. Generate Dotplots (printed manually since they are lattice objects)
-  # Reset layout for dotplots (lattice handles its own layout)
-  par(mfrow = c(1, 1))
-  p1 <- dotplot(re_journ, main = "Journal Effects")
-  p2 <- dotplot(re_year, main = "Year Effects")
-  print(p1)
-  print(p2)
+  # 4. Build data frames for ggplot2 dotplots
+  n_journ <- length(re_journ_sorted)
+  df_journ <- data.frame(
+    id    = factor(names(re_journ_sorted), levels = names(re_journ_sorted)),
+    value = as.numeric(re_journ_sorted),
+    label = ifelse(seq_len(n_journ) %% 6 == 0, names(re_journ_sorted), "")
+  )
+  
+  df_year <- data.frame(
+    id    = factor(names(re_year_sorted), levels = names(re_year_sorted)),
+    value = as.numeric(re_year_sorted)
+  )
+  
+  # 5. Build main journal dotplot with rectangle highlighting zoomed region
+  zoom_threshold <- -0.00015
+  
+  p1_main <- ggplot(df_journ, aes(x = value, y = id)) +
+    geom_point(size = 1) +
+    geom_vline(xintercept = 0, col = "red", lty = 2, lwd = 0.5) +
+    annotate("rect",
+             xmin      = min(df_journ$value),
+             xmax      = zoom_threshold,
+             ymin      = -Inf,
+             ymax      = Inf,
+             fill      = "steelblue", alpha = 0.1,
+             color     = "steelblue", linewidth = 0.4) +
+    scale_y_discrete(labels = df_journ$label) +
+    labs(title = "Journal Effects", x = "Random Effect", y = NULL) +
+    theme_paper
+  
+  # 6. Build zoomed inset for extreme negative values
+  df_journ_zoom <- df_journ[df_journ$value < zoom_threshold, ]
+  
+  p1_zoom <- ggplot(df_journ_zoom, aes(x = value, y = id)) +
+    geom_point(size = 1) +
+    geom_vline(xintercept = 0, col = "red", lty = 2, lwd = 0.5) +
+    annotate("rect",
+             xmin      = min(df_journ_zoom$value),
+             xmax      = zoom_threshold,
+             ymin      = -Inf,
+             ymax      = Inf,
+             fill      = "steelblue", alpha = 0.1,
+             color     = NA) +
+    scale_x_continuous(limits = c(min(df_journ_zoom$value), zoom_threshold)) +
+    scale_y_discrete(labels = as.character(df_journ_zoom$id)) +
+    labs(x = NULL, y = NULL) +
+    theme_paper +
+    theme(
+      plot.background = element_rect(color = "steelblue", linewidth = 0.8),
+      axis.text       = element_text(size = 6),
+      plot.margin     = margin(10, 10, 10, 10)  # top, right, bottom, left
+    )
+  
+  # 7. Overlay inset on main plot (top-left, ~1/5 size)
+  p1 <- p1_main +
+    inset_element(p1_zoom,
+                  left   = 0.03,
+                  bottom = 0.58,
+                  right  = 0.59,
+                  top    = 0.97)
+  
+  # 8. Build year dotplot
+  p2 <- ggplot(df_year, aes(x = value, y = id)) +
+    geom_point(size = 1) +
+    geom_vline(xintercept = 0, col = "red", lty = 2, lwd = 0.5) +
+    labs(title = "Year Effects", x = "Random Effect", y = NULL) +
+    theme_paper
+  
+  # 9. Combine with patchwork and export as TIFF
+  combined <- p1 | p2
+  
+  tiff(filename = "figures/Fig_diagnostic_dotplot.tiff",
+       width = 26, height = 15, units = "cm",
+       compression = "lzw", bg = "white", res = 1000)
+  print(combined)
+  dev.off()
+  
+  # 10. Also print to screen
+  print(combined)
 }
 
 # Run function
@@ -350,6 +428,10 @@ selected_models <- c("cox8")
 for (m_name in selected_models) {
   check_coxme_random(models[[m_name]], model_name = m_name)
 }
+
+# Zoomed in journals
+periodicals[id %in% paste('journ',c('114','030','178','282','196','056','010','058'),sep="_"),
+            .(title,city,country,subject,editors,yearsactive)]
 
 ################################################################################
 
