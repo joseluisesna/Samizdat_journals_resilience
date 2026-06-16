@@ -706,7 +706,7 @@ m6 <- fit_stan_surv(time_vars, repression_vars, location_vars[3], subject_vars,
                     data =  periodical_year[str_detect(city,'Moscow')])
 
 # Save results
-models <- list(m1, m2, m3, m4, m5, m6)
+models <- list(m1, m2, m3, m4) # keep only models 1 to 4
 saveRDS(models, "bayes_cox_models.rds") # save the models
 
 # Visualize the results
@@ -726,9 +726,7 @@ model_params <- list(
                               coeff_names[17:21])),  
   list(cols = 2:21, names = coeff_names),
   list(cols = 2:20, names = coeff_names[-c(9)]), # Right/Politics journals
-  list(cols = 2:19, names = coeff_names[-c(9,12)]), # Right/Politics and Music journals
-  list(cols = 2:17, names = coeff_names[-c(6,7,10,15)]), # Leningrad
-  list(cols = 2:19, names = coeff_names[-c(6,7)])) # Moscow
+  list(cols = 2:19, names = coeff_names[-c(9,12)])) # Right/Politics and Music journals # Moscow
 
 # Verify column names before plotting (run once to confirm positions are correct)
 draws_check <- as.data.table(as.matrix(models[[2]]$stanfit))
@@ -757,21 +755,17 @@ plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('All journals')),
 plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('All journals')),
                                 x = "")
 plots[[3]] <- plots[[3]] + labs(subtitle = expression(bold('Non-political journals')),
-                                x = "")
-plots[[4]] <- plots[[4]] + labs(subtitle = expression(bold('Rights/Politics journals')),
-                                x = "")
-plots[[5]] <- plots[[5]] + labs(subtitle = expression(bold('Leningrad-based journals')),
                                 x = "Posteriors (89% and 95% CI)")
-plots[[6]] <- plots[[6]] + labs(subtitle = expression(bold('Moscow-based journals')),
+plots[[4]] <- plots[[4]] + labs(subtitle = expression(bold('Rights/Politics journals')),
                                 x = "Posteriors (89% and 95% CI)")
 
 # Export visualizations
 tiff(filename="figures/Fig8.tiff",
-     width=20, height=25,units="cm", 
+     width=20, height=18,units="cm", 
      compression="lzw",bg="white",res=1000)
 ggarrange(plotlist = plots,
-          nrow=3,ncol=2,
-          labels=LETTERS[1:6],common.legend = TRUE)
+          nrow=2,ncol=2,
+          labels=LETTERS[1:4],common.legend = TRUE)
 dev.off()
 
 ################################################################################
