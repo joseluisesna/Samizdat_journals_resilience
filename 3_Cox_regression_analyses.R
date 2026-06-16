@@ -103,12 +103,11 @@ repression
 periodical_year <- periodical_year %>%
   left_join(repression, by = c('last' = 'year')) %>% # Join by year (not start year!)
   mutate(
-    # Logarithm of time (centered using the journal-time dataset)
-    last_eha_log = datawizard::center(log(last_eha)), # centered, not scaled
+    # Logarithm of time
+    last_eha_log = log(last_eha), # log transformation
     # Time interaction terms for early journals, repression, and previous samizdat participant
     earlyjournals_t = earlyjournals * last_eha_log,
     repression_log_t = repression_log * last_eha_log,
-    editors_5_t = editors_5 * last_eha_log,
     prev_samizdat_t = as.numeric(prev_samizdat == 'Prior samizdat') * last_eha_log
   )
 
@@ -261,7 +260,7 @@ time_vars <- c("earlyjournals", "earlyjournals_t", "latejournals")
 repression_vars <- c("repression_log", "repression_log_t")
 location_vars <- c("leningrad",'moscow','multicity')
 subject_vars <- c("politics", "minorities", "religion", "music")
-editors_var <- c("editors_34","editors_5","editors_5_t","editors_unk")
+editors_var <- c("editors_34","editors_5","editors_unk")
 composition_vars <- c("women", "jews", "nonrussians","prev_samizdat","prev_samizdat_t")
 
 # Fit models ----
@@ -496,29 +495,7 @@ ref_lines <- data.table(
 time_int[[2]] <- create_time_interaction_plot(fit_ident,raw,ref_lines, 
                                               title = expression(bold('Number of convictions (ln)')))
 
-# (3) 5+ editors
-model <- coxme(
-  build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                    editors_var[-3], composition_vars,
-                    '(1|id)','(1|last)'),
-  data = periodical_year,ties = 'efron')
-
-ph_ident <- cox.zph(model, transform = "identity")[14] # behaviour across time      
-(raw <- data.table(time = ph_ident$time, y = as.vector(ph_ident$y))) # raw points
-
-fit_ident <- lm(ph_ident$y ~ ns(ph_ident$x, df = 3)) # use natural splines to smooth out the residuals
-fit_ident <- predict.lm(fit_ident, interval = "confidence")
-fit_ident <- as.data.frame(fit_ident) %>% mutate(t = ph_ident$x)
-
-ref_lines <- data.table(
-  yintercept = c(0, coef(model)['editors_5']),
-  label = c("Null effect", "Estimated effect")
-)
-# Visualization
-time_int[[3]] <- create_time_interaction_plot(fit_ident,raw,ref_lines,
-                                              title = expression(bold('5+ editors')))
-
-# (4) Previous samizdat participant
+# (3) Previous samizdat participant
 model <- coxme(
   build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
                     editors_var, composition_vars[-5],
@@ -537,19 +514,18 @@ ref_lines <- data.table(
   label = c("Null effect", "Estimated effect")
 )
 # Visualization
-time_int[[4]] <- create_time_interaction_plot(fit_ident,raw,ref_lines, 
+time_int[[3]] <- create_time_interaction_plot(fit_ident,raw,ref_lines, 
                                               title = expression(bold('Previous samizdat participant')))
 
 # Customize plots
-time_int[[1]] <- time_int[[1]] + labs(x = "") 
-time_int[[2]] <- time_int[[2]] + labs(x = "", y = "") 
-time_int[[4]] <- time_int[[4]] + labs(y = "") 
+time_int[[2]] <- time_int[[2]] + labs(y = "") 
+time_int[[3]] <- time_int[[3]] + labs(y = "") 
 
 tiff(filename="figures/Fig7.tiff",
-     width=18, height=18,units="cm", 
+     width=22, height=14,units="cm", 
      compression="lzw",bg="white",res=1000)
-ggarrange(plotlist = time_int, nrow = 2, ncol = 2,
-          labels=LETTERS[1:4],common.legend = TRUE)
+ggarrange(plotlist = time_int, nrow = 1, ncol = 3,
+          labels=LETTERS[1:3],common.legend = TRUE)
 dev.off()
 
 ################################################################################
@@ -557,36 +533,23 @@ dev.off()
 # BREAK ANALYSES BY WHETHER A JOURNAL ADDRESSED RIGHTS/POLITICS OR NOT ----
 
 models <- list(
-  # All journals (interaction editors x politics)
-  cox1 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      'splines::ns(editors_log,df=2)', composition_vars,
-                      'politics:splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|last)'),
-    data = periodical_year,ties = 'efron'),
-  cox2 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      editors_var, composition_vars,
-                      'politics:editors_34','politics:editors_5',
-                      '(1|id)','(1|last)'),
-    data = periodical_year,ties = 'efron'),
   # Sample split
-  cox3 = coxme(
+  cox1 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
                       'splines::ns(editors_log,df=2)', composition_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Else'],ties = 'efron'),
-  cox4 = coxme(
+  cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
                       editors_var, composition_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Else'],ties = 'efron'),
-  cox5 = coxme(
+  cox3 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
                       'splines::ns(editors_log,df=2)', composition_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Rights/Politics'],ties = 'efron'),
-  cox6 = coxme(
+  cox4 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
                       editors_var, composition_vars,
                       '(1|id)','(1|last)'),
@@ -594,8 +557,7 @@ models <- list(
 )
 
 sjPlot::tab_model(models,show.se=TRUE,show.ci=FALSE,digits=2,
-                  dv.labels=c(rep('All journals',2),
-                              rep('No Rights/Politics',2),
+                  dv.labels=c(rep('No Rights/Politics',2),
                               rep('Rights/Politics',2)))
 
 # GOF indicators
@@ -605,17 +567,9 @@ lapply(models,performance)
 # Proportionality  
 for (i in (transform)) { print(cox.zph(models$cox2, transform = i)) }
 for (i in (transform)) { print(cox.zph(models$cox4, transform = i)) }
-for (i in (transform)) { print(cox.zph(models$cox6, transform = i)) }
 # Multi-collinearity
 check_collinearity(models$cox2) # low correlation
 check_collinearity(models$cox4) # low correlation
-check_collinearity(models$cox6) # low correlation
-
-# Inspect random effects
-selected_models <- c("cox2", "cox4", "cox6")
-for (m_name in selected_models) {
-  check_coxme_random(models[[m_name]], model_name = m_name)
-}
 
 ################################################################################
 
@@ -652,84 +606,18 @@ lapply(models,performance)
 
 # Model assumptions
 # Proportionality  
-for (i in (transform)) { print(cox.zph(models$cox2, transform = i)) }
+#for (i in (transform)) { print(cox.zph(models$cox2, transform = i)) }
 for (i in (transform)) { print(cox.zph(models$cox4, transform = i)) }
 # Multi-collinearity
 check_collinearity(models$cox2) # low correlation
 check_collinearity(models$cox4) # low correlation
-
-# Inspect random effects
-selected_models <- c("cox2", "cox4")
-for (m_name in selected_models) {
-  check_coxme_random(models[[m_name]], model_name = m_name)
-}
-
-################################################################################
-
-# DIFFERENCES IN THE EFFECT OF EDITORS ACROSS SPACE FOR POLITICAL AND NON-POLITICAL JOURNALS ----
-
-# Fit models ----
-models <- list(
-  # Non-political journals
-  cox1 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
-                      'splines::ns(editors_log,df=2)', composition_vars,
-                      'leningrad:splines::ns(editors_log,df=2)',
-                      'moscow:splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|last)'),
-    data = periodical_year[politics == 'Else'],ties = 'efron'),
-  cox2 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
-                      editors_var, composition_vars,
-                      'leningrad:editors_34','leningrad:editors_5',
-                      'moscow:editors_34','moscow:editors_5', # no interaction 'moscow:editors_unk'
-                      '(1|id)','(1|last)'),
-    data = periodical_year[politics == 'Else'],ties = 'efron'),
-  # Rights/Politics journals
-  cox3 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
-                      'splines::ns(editors_log,df=2)', composition_vars,
-                      'leningrad:splines::ns(editors_log,df=2)',
-                      'moscow:splines::ns(editors_log,df=2)',
-                      '(1|id)','(1|last)'),
-    data = periodical_year[politics == 'Rights/Politics'],ties = 'efron'),
-  cox4 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
-                      editors_var, composition_vars,
-                      'leningrad:editors_34','leningrad:editors_5',
-                      'moscow:editors_34','moscow:editors_5',
-                      '(1|id)','(1|last)'),
-    data = periodical_year[politics == 'Rights/Politics'],ties = 'efron')
-)
-
-# Visualize results
-sjPlot::tab_model(models,show.se=TRUE,show.ci=FALSE,digits=2,
-                  dv.labels=c(rep('No Rights/Politics',2),
-                              rep('Rights/Politics',2)))
-
-# GOF indicators
-lapply(models,performance)
-
-# Model assumptions
-# Proportionality  
-for (i in (transform)) { print(cox.zph(models$cox2, transform = i)) }
-for (i in (transform)) { print(cox.zph(models$cox4, transform = i)) }
-# Multi-collinearity
-check_collinearity(models$cox2) # moderate correlation
-check_collinearity(models$cox4) # moderate correlation
-
-# Inspect random effects
-selected_models <- c("cox2", "cox4")
-for (m_name in selected_models) {
-  check_coxme_random(models[[m_name]], model_name = m_name)
-}
 
 ################################################################################
 
 # BAYESIAN COX REGRESSION MODELS ----
 
 # Function to fit models with varying predictors
-fit_stan_surv <- function(..., data, prior_sd = 2) {
+fit_stan_surv <- function(..., data, prior_sd = 1) {
   stan_surv(
     formula = build_cox_formula(..., '(1|id)','(1|last)'),
     basehaz = "ms", # use a spline for the hazards
@@ -827,7 +715,7 @@ coeff_names <- c('Created in 1956-1968','Created in 1956-1968 x ln(t)','Created 
                  'Number of convictions (ln)','Number of convictions (ln) x ln(t)',
                  'Leningrad','Moscow','Several locations',
                  'Rights/Politics','Minorities','Religion/Philosophy','Music',
-                 '3-4 editors','5+ editors','5+ editors x ln(t)','Unknown number of editors',
+                 '3-4 editors','5+ editors','Unknown number of editors',
                  'Women editors','Jewish editors','Other minority editors',
                  'Previous samizdat participant','Previous samizdat participant x ln(t)')
 
@@ -836,11 +724,11 @@ model_params <- list(
                               'Number of editors (ln) [1st degree]',
                               'Number of editors (ln) [2nd degree]',
                               coeff_names[17:21])),  
-  list(cols = 2:22, names = coeff_names),
-  list(cols = 2:21, names = coeff_names[-c(9)]), # Right/Politics journals
-  list(cols = 2:20, names = coeff_names[-c(9,12)]), # Right/Politics and Music journals
-  list(cols = 2:18, names = coeff_names[-c(6,7,10,16)]), # Leningrad
-  list(cols = 2:20, names = coeff_names[-c(6,7)])) # Moscowlinewidth
+  list(cols = 2:21, names = coeff_names),
+  list(cols = 2:20, names = coeff_names[-c(9)]), # Right/Politics journals
+  list(cols = 2:19, names = coeff_names[-c(9,12)]), # Right/Politics and Music journals
+  list(cols = 2:17, names = coeff_names[-c(6,7,10,15)]), # Leningrad
+  list(cols = 2:19, names = coeff_names[-c(6,7)])) # Moscow
 
 # Verify column names before plotting (run once to confirm positions are correct)
 draws_check <- as.data.table(as.matrix(models[[2]]$stanfit))
@@ -891,15 +779,15 @@ dev.off()
 # PRIOR SENSITIVITY ANALYSIS (main model: m2) ----
 
 # Refit main model under progressively tighter priors
-m2_sd1  <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
+m2_sd2  <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
                          editors_var, composition_vars,
-                         data = periodical_year, prior_sd = 1)
+                         data = periodical_year, prior_sd = 2)
 m2_sd05 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
                          editors_var, composition_vars,
                          data = periodical_year, prior_sd = 0.5)
 
 # Compare posteriors across prior specifications
-sensitivity_models <- list(models[[2]], m2_sd1, m2_sd05)
+sensitivity_models <- list(m2_sd2, models[[2]], m2_sd05)
 sensitivity_labels <- c("Normal(0, 2) — diffuse",
                         "Normal(0, 1) — moderate",
                         "Normal(0, 0.5) — tight")
@@ -944,7 +832,6 @@ meth["editors"]     <- "pmm"  # impute the raw count
 meth["editors_34"]  <- "~I(as.numeric(editors > 2 & editors <= 4))"  # passive: 3-4 editors
 meth["editors_5"]   <- "~I(as.numeric(editors > 4))"                 # passive: 5+ editors
 meth["editors_unk"] <- "~I(as.numeric(0))"                           # passive: always 0 after imputation
-meth["editors_5_t"] <- "~I(editors_5 * last_eha_log)"                # passive: time interaction
 
 set.seed(0708)
 imp <- mice(py_df, m = 50, method = meth,
@@ -960,7 +847,7 @@ mi_models_re <- lapply(1:imp$m, function(i) {
       repression_log + repression_log_t +
       leningrad + moscow + multicity +
       politics + minorities + religion + music +
-      editors_34 + editors_5 + editors_5_t +
+      editors_34 + editors_5 + 
       women + jews + nonrussians + prev_samizdat + prev_samizdat_t +
       (1|id) + (1|last),
     data = complete(imp, i), ties = 'efron'
@@ -995,7 +882,7 @@ cc_model <- coxme(
     repression_log + repression_log_t +
     leningrad + moscow + multicity +
     politics + minorities + religion + music +
-    editors_34 + editors_5 + editors_5_t +
+    editors_34 + editors_5 +
     women + jews + nonrussians + prev_samizdat + prev_samizdat_t +
     (1|id) + (1|last),
   data = periodical_year[!is.na(periodical_year$editors)],
@@ -1019,16 +906,15 @@ term_map <- c(
   "musicMusic"                  = coeff_names[12],
   "editors_34"                  = coeff_names[13],
   "editors_5"                   = coeff_names[14],
-  "editors_5_t"                 = coeff_names[15],
-  # coeff_names[16] = 'Unknown number of editors' excluded (zero variance after MI)
-  "womenWomen"                  = coeff_names[17],
-  "jewsJews"                    = coeff_names[18],
-  "nonrussiansNon-russians"     = coeff_names[19],
-  "prev_samizdatPrior samizdat" = coeff_names[20],
-  "prev_samizdat_t"             = coeff_names[21]
+  # coeff_names[15] = 'Unknown number of editors' excluded (zero variance after MI)
+  "womenWomen"                  = coeff_names[16],
+  "jewsJews"                    = coeff_names[17],
+  "nonrussiansNon-russians"     = coeff_names[18],
+  "prev_samizdatPrior samizdat" = coeff_names[19],
+  "prev_samizdat_t"             = coeff_names[20]
 )
 
-label_order <- coeff_names[-16]  # same order as main model, without editors_unk
+label_order <- coeff_names[-15]  # same order as main model, without editors_unk
 
 # Build comparison data (both 95% outer and 90% inner CIs)
 mi_est <- summary_mi_re %>%
@@ -1113,10 +999,9 @@ periodical_year_full <- periodical_year_full %>%
   left_join(periodicals[, .(id, editors_log, participants_log)], by = 'id') %>%
   left_join(repression, by = c('last' = 'year')) %>%
   mutate(
-    last_eha_log     = datawizard::center(log(last_eha)),
+    last_eha_log     = log(last_eha),
     earlyjournals_t  = earlyjournals  * last_eha_log,
     repression_log_t = repression_log * last_eha_log,
-    editors_5_t      = editors_5      * last_eha_log,
     prev_samizdat_t  = as.numeric(prev_samizdat == 'Prior samizdat') * last_eha_log
   )
 
@@ -1148,10 +1033,9 @@ periodical_year_short <- periodical_year_short %>%
   left_join(periodicals[, .(id, editors_log, participants_log)], by = 'id') %>%
   left_join(repression, by = c('last' = 'year')) %>%
   mutate(
-    last_eha_log     = datawizard::center(log(last_eha)),
+    last_eha_log     = log(last_eha),
     earlyjournals_t  = earlyjournals  * last_eha_log,
     repression_log_t = repression_log * last_eha_log,
-    editors_5_t      = editors_5      * last_eha_log,
     prev_samizdat_t  = as.numeric(prev_samizdat == 'Prior samizdat') * last_eha_log
   )
 
