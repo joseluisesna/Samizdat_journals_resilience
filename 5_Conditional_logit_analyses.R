@@ -712,7 +712,7 @@ sjPlot::tab_model(ml_models,
 # ============================================
 
 # Priors
-fixed_effects_prior <- set_prior("normal(0, 2)", class = "b")
+fixed_effects_prior <- set_prior("normal(0, 1)", class = "b")
 random_effects_prior <- set_prior("student_t(3, 0, 1)", class = "sd")
 my_priors <- c(fixed_effects_prior, random_effects_prior)
 
