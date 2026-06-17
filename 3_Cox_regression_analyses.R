@@ -14,7 +14,6 @@ library(survival) # for event-history analyses
 library(coxme) # for mixed-effects event-history analyses
 library(splines) # for splines
 library(lattice) # for checking random effects
-#library(gtsummary) # for model visualization
 library(performance) # for checking models' assumptions
 library(rstanarm);library(brms);library(bayesplot) # for Bayesian models
 library(parallel) # to use several cores
@@ -428,10 +427,6 @@ for (m_name in selected_models) {
   check_coxme_random(models[[m_name]], model_name = m_name)
 }
 
-# Zoomed in journals
-periodicals[id %in% paste('journ',c('114','030','178','282','196','056','010','058'),sep="_"),
-            .(title,city,country,subject,editors,yearsactive)]
-
 ################################################################################
 
 # SEE RESIDUALS FOR EFFECT THAT NEEDS TIME-INTERACTIONS ----
@@ -444,7 +439,7 @@ create_time_interaction_plot <- function(data = fit_ident, raw = raw, ref_lines 
     geom_line(alpha = 0.5) +
     geom_hline(data = ref_lines, aes(yintercept = yintercept, linetype = label, color = label)) +
     scale_linetype_manual(values = c("Null effect" = "dashed", "Estimated effect" = "solid")) +
-    scale_color_manual(values = c("Null effect" = "black","Estimated effect" = "red")) +
+    scale_color_manual(values = c("Null effect" = "red","Estimated effect" = "blue")) +
     labs(subtitle= title, x="Years of activity", y="Smoothed scaled Schoenfeld residuals", 
          linetype = NULL, color = NULL)
   return(plot)
@@ -502,7 +497,7 @@ model <- coxme(
                     '(1|id)','(1|last)'),
   data = periodical_year,ties = 'efron')
 
-ph_ident <- cox.zph(model, transform = "identity")[17] # behaviour across time      
+ph_ident <- cox.zph(model, transform = "identity")[19] # behaviour across time      
 (raw <- data.table(time = ph_ident$time, y = as.vector(ph_ident$y))) # raw points
 
 fit_ident <- lm(ph_ident$y ~ ns(ph_ident$x, df = 3)) # use natural splines to smooth out the residuals
@@ -532,283 +527,75 @@ dev.off()
 
 # BREAK ANALYSES BY WHETHER A JOURNAL ADDRESSED RIGHTS/POLITICS OR NOT ----
 
-models <- list(
+models_type <- list(
   # Sample split
   cox1 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
-                      'splines::ns(editors_log,df=2)', composition_vars,
-                      '(1|id)','(1|last)'),
-    data = periodical_year[politics == 'Else'],ties = 'efron'),
-  cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
                       editors_var, composition_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Else'],ties = 'efron'),
-  cox3 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
-                      'splines::ns(editors_log,df=2)', composition_vars,
-                      '(1|id)','(1|last)'),
-    data = periodical_year[politics == 'Rights/Politics'],ties = 'efron'),
-  cox4 = coxme(
+  cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
                       editors_var, composition_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year[politics == 'Rights/Politics'],ties = 'efron')
 )
 
-sjPlot::tab_model(models,show.se=TRUE,show.ci=FALSE,digits=2,
-                  dv.labels=c(rep('No Rights/Politics',2),
-                              rep('Rights/Politics',2)))
+sjPlot::tab_model(models_type,show.se=TRUE,show.ci=FALSE,digits=2,
+                  dv.labels=c('No Rights/Politics','Rights/Politics'))
 
 # GOF indicators
-lapply(models,performance)
+lapply(models_type,performance)
 
 # Model assumptions
 # Proportionality  
-for (i in (transform)) { print(cox.zph(models$cox2, transform = i)) }
-for (i in (transform)) { print(cox.zph(models$cox4, transform = i)) }
+for (i in (transform)) { print(cox.zph(models_type$cox1, transform = i)) }
+for (i in (transform)) { print(cox.zph(models_type$cox2, transform = i)) }
 # Multi-collinearity
-check_collinearity(models$cox2) # low correlation
-check_collinearity(models$cox4) # low correlation
+check_collinearity(models_type$cox1) # low correlation
+check_collinearity(models_type$cox2) # low correlation
 
 ################################################################################
 
 # BREAK ANALYSES BY LOCATION: LENINGRAD AND MOSCOW ----
 
-models <- list(
+models_loc <- list(
   cox1 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars[3], subject_vars,
-                      'splines::ns(editors_log,df=2)', composition_vars,
-                      '(1|id)','(1|last)'),
-    data = periodical_year[str_detect(city,'Leningrad')],ties = 'efron'),
-  cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars[3], subject_vars,
                       editors_var[-4], composition_vars, # No unknown editor effect in Leningrad
                       '(1|id)','(1|last)'),
     data = periodical_year[str_detect(city,'Leningrad')],ties = 'efron'),
-  cox3 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars[3], subject_vars,
-                      'splines::ns(editors_log,df=2)', composition_vars,
-                      '(1|id)','(1|last)'),
-    data = periodical_year[str_detect(city,'Moscow')],ties = 'efron'),
-  cox4 = coxme(
+  cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars[3], subject_vars,
                       editors_var, composition_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year[str_detect(city,'Moscow')],ties = 'efron')
 )
 
-sjPlot::tab_model(models,show.se=TRUE,show.ci=FALSE,digits=2,
-                  dv.labels=c(rep('Leningrad',2),rep('Moscow',2)))
+sjPlot::tab_model(models_loc,show.se=TRUE,show.ci=FALSE,digits=2,
+                  dv.labels=c('Leningrad','Moscow'))
 
 # GOF indicators
-lapply(models,performance)
+lapply(models_loc,performance)
 
 # Model assumptions
 # Proportionality  
-#for (i in (transform)) { print(cox.zph(models$cox2, transform = i)) }
-for (i in (transform)) { print(cox.zph(models$cox4, transform = i)) }
+#for (i in (transform)) { print(cox.zph(models_loc$cox1, transform = i)) }
+for (i in (transform)) { print(cox.zph(models_loc$cox2, transform = i)) }
 # Multi-collinearity
-check_collinearity(models$cox2) # low correlation
-check_collinearity(models$cox4) # low correlation
+check_collinearity(models_loc$cox1) # low correlation
+check_collinearity(models_loc$cox2) # low correlation
 
 ################################################################################
 
-# BAYESIAN COX REGRESSION MODELS ----
-
-# Function to fit models with varying predictors
-fit_stan_surv <- function(..., data, prior_sd = 1) {
-  stan_surv(
-    formula = build_cox_formula(..., '(1|id)','(1|last)'),
-    basehaz = "ms", # use a spline for the hazards
-    cores = parallel::detectCores(),
-    chains = 8,
-    prior = normal(0, prior_sd),
-    prior_intercept = normal(0, 10),
-    prior_covariance = decov(regularization = 1, concentration = 1, shape = 1, scale = 1),
-    iter = 5000, # 5000 iterations
-    warmup = 2000, # 2000 iterations to warmup
-    data = data,
-    seed = 0708
-  )
-}
-
-# Function to plot posteriors
-plot_colored_intervals <- function(fixef, new_names) {
-  # First, compute the 89% intervals and determine colors
-  intervals_data <- bayesplot::mcmc_intervals_data(
-    fixef,
-    prob = 0.89, prob_outer = 0.95,
-    point_est = "mean"
-  )
-  # Determine colors based on 89% interval position
-  intervals_data$color <- ifelse(intervals_data$l < 1 & intervals_data$h < 1, "red",
-                                 ifelse(intervals_data$l > 1 & intervals_data$h > 1, "blue", "darkgray"))
-  # Create the plot with custom colors
-  plot <- ggplot(intervals_data) +
-    # Outer interval (95%)
-    geom_segment(
-      aes(x = ll, xend = hh, y = parameter, yend = parameter, color = color),
-      linewidth = 0.5
-    ) +
-    # Inner interval (89%)
-    geom_segment(
-      aes(x = l, xend = h, y = parameter, yend = parameter, color = color),
-      linewidth = 2, alpha = 3/4
-    ) +
-    geom_vline(xintercept = 1, linetype = "dashed") + # line at one instead of 0
-    geom_point(
-      aes(x = m, y = parameter, color = color), 
-      size = 3
-    ) +
-    # Label with background box
-    geom_label(
-      aes(x = m, y = parameter, label = round(m, 2), 
-          color = ifelse(intervals_data$l < 1 & intervals_data$h < 1, "red",
-                         ifelse(intervals_data$l > 1 & intervals_data$h > 1, "blue", "grey10"))),
-      size = 2.5,
-      family = 'serif',
-      fill = "white",
-      label.padding = unit(0.15, "lines"),
-      linewidth = 0.2,
-      alpha = 0.8
-    ) +
-    scale_color_identity() +  # Use colors directly from the data
-    scale_y_discrete(
-      limits = rev(new_names$comp_names),
-      labels = rev(new_names$names)
-    ) +
-    labs(x = NULL, y = NULL) +
-    scale_x_log10() + # exponentiate coeff
-    theme_paper
-  
-  return(plot)
-}
-
-# Fit models
-m1 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
-                    'splines::ns(editors_log,df=2)', composition_vars, 
-                    data = periodical_year)
-m2 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
-                    editors_var, composition_vars, 
-                    data = periodical_year)
-m3 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars[c(2,3,4)],
-                    editors_var, composition_vars, 
-                    data =  periodical_year[politics == 'Else'])
-m4 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars[c(2,3)],
-                    editors_var, composition_vars, 
-                    data =  periodical_year[politics == 'Rights/Politics'])
-m5 <- fit_stan_surv(time_vars, repression_vars, location_vars[3], subject_vars[c(1,3,4)],
-                    editors_var[-4], composition_vars, 
-                    data =  periodical_year[str_detect(city,'Leningrad')])
-m6 <- fit_stan_surv(time_vars, repression_vars, location_vars[3], subject_vars,
-                    editors_var, composition_vars, 
-                    data =  periodical_year[str_detect(city,'Moscow')])
-
-# Save results
-models <- list(m1, m2, m3, m4) # keep only models 1 to 4
-saveRDS(models, "bayes_cox_models.rds") # save the models
-
-# Visualize the results
-# Names of the coefficients to be displayed
-coeff_names <- c('Created in 1956-1968','Created in 1956-1968 x ln(t)','Created in 1980-1986', 
+# Coefficient labels shared across all sensitivity and Bayesian sections
+coeff_names <- c('Created in 1956-1968','Created in 1956-1968 x ln(t)','Created in 1980-1986',
                  'Number of convictions (ln)','Number of convictions (ln) x ln(t)',
                  'Leningrad','Moscow','Several locations',
                  'Rights/Politics','Minorities','Religion/Philosophy','Music',
                  '3-4 editors','5+ editors','Unknown number of editors',
                  'Women editors','Jewish editors','Other minority editors',
                  'Previous samizdat participant','Previous samizdat participant x ln(t)')
-
-model_params <- list(
-  list(cols = 2:20, names = c(coeff_names[1:12],
-                              'Number of editors (ln) [1st degree]',
-                              'Number of editors (ln) [2nd degree]',
-                              coeff_names[17:21])),  
-  list(cols = 2:21, names = coeff_names),
-  list(cols = 2:20, names = coeff_names[-c(9)]), # Right/Politics journals
-  list(cols = 2:19, names = coeff_names[-c(9,12)])) # Right/Politics and Music journals # Moscow
-
-# Verify column names before plotting (run once to confirm positions are correct)
-draws_check <- as.data.table(as.matrix(models[[2]]$stanfit))
-cat("Columns selected for model 2:\n")
-print(names(draws_check)[model_params[[2]]$cols])
-
-# Create plots using a loop
-plots <- list()
-for (i in seq_along(models)) {
-  # Extract posterior draws via underlying stanfit (works for stansurv objects)
-  draws  <- as.data.table(as.matrix(models[[i]]$stanfit))
-  fixef  <- draws[, model_params[[i]]$cols, with = FALSE]
-  fixef  <- exp(fixef) # exponentiate coeff
-  # Create label names
-  new_names <- data.table(
-    comp_names = names(fixef),
-    names = model_params[[i]]$names
-  )
-  # Create plot
-  plots[[i]] <- plot_colored_intervals(fixef, new_names)
-}
-
-# Add subtitles and x-labels to the bottom-most panels
-plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('All journals')),
-                                x = "")
-plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('All journals')),
-                                x = "")
-plots[[3]] <- plots[[3]] + labs(subtitle = expression(bold('Non-political journals')),
-                                x = "Posteriors (89% and 95% CI)")
-plots[[4]] <- plots[[4]] + labs(subtitle = expression(bold('Rights/Politics journals')),
-                                x = "Posteriors (89% and 95% CI)")
-
-# Export visualizations
-tiff(filename="figures/Fig8.tiff",
-     width=20, height=18,units="cm", 
-     compression="lzw",bg="white",res=1000)
-ggarrange(plotlist = plots,
-          nrow=2,ncol=2,
-          labels=LETTERS[1:4],common.legend = TRUE)
-dev.off()
-
-################################################################################
-
-# PRIOR SENSITIVITY ANALYSIS (main model: m2) ----
-
-# Refit main model under progressively tighter priors
-m2_sd2  <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
-                         editors_var, composition_vars,
-                         data = periodical_year, prior_sd = 2)
-m2_sd05 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
-                         editors_var, composition_vars,
-                         data = periodical_year, prior_sd = 0.5)
-
-# Compare posteriors across prior specifications
-sensitivity_models <- list(m2_sd2, models[[2]], m2_sd05)
-sensitivity_labels <- c("Normal(0, 2) — diffuse",
-                        "Normal(0, 1) — moderate",
-                        "Normal(0, 0.5) — tight")
-
-sensitivity_plots <- lapply(seq_along(sensitivity_models), function(i) {
-  draws  <- as.data.table(as.matrix(sensitivity_models[[i]]$stanfit))
-  fixef  <- draws[, model_params[[2]]$cols, with = FALSE]
-  fixef  <- exp(fixef)
-  new_names <- data.table(comp_names = names(fixef), names = model_params[[2]]$names)
-  p <- plot_colored_intervals(fixef, new_names) +
-    labs(subtitle = sensitivity_labels[i],
-         x = "Posteriors (89% and 95% CI)")
-  # Remove y-axis from plots 2 and 3 to avoid repetition
-  if (i > 1) {
-    p <- p + theme(axis.text.y  = element_blank(),
-                   axis.ticks.y = element_blank(),
-                   axis.title.y = element_blank())
-  }
-  p
-})
-
-tiff(filename = "figures/Fig_sensitivity_priors.tiff",
-     width = 24, height = 14, units = "cm",
-     compression = "lzw", bg = "white", res = 1000)
-# wrap_plots (patchwork) ensures equal panel widths regardless of y-axis presence
-wrap_plots(sensitivity_plots, nrow = 1, widths = c(1, 1, 1))
-dev.off()
 
 ################################################################################
 
@@ -932,7 +719,7 @@ compare_est <- bind_rows(mi_est, cc_est) %>%
   )
 
 p_mi <- ggplot(compare_est, aes(x = hr, y = label, color = model, shape = model)) +
-  geom_vline(xintercept = 1, linetype = "dashed") +
+  geom_vline(xintercept = 1, linetype = "dashed", color = 'red') +
   # Outer interval: 95% CI — thin line
   geom_linerange(aes(xmin = lo, xmax = hi),
                  position = position_dodge(width = 0.5),
@@ -1033,41 +820,203 @@ periodical_year_short <- periodical_year_short %>%
     prev_samizdat_t  = as.numeric(prev_samizdat == 'Prior samizdat') * last_eha_log
   )
 
-# Step 5: fit Bayesian models on all three datasets
-m2_orig  <- models[[2]]  # already fitted on the original data
-m2_full  <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
-                          editors_var, composition_vars,
-                          data = periodical_year_full)
-m2_short <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
-                          editors_var, composition_vars,
-                          data = periodical_year_short)
+# Step 5: fit coxme on all three datasets
+cens_datasets <- list(
+  "Excluded (original)"               = periodical_year,
+  "Closed after 1 year (pessimistic)" = periodical_year_short,
+  "Survived to 1990 (optimistic)"     = periodical_year_full
+)
 
-# Step 6: compare posteriors — same plot style as prior sensitivity
-cens_bayes  <- list(m2_orig, m2_short, m2_full)
-cens_labels <- c("Excluded (original)",
-                 "Closed after 1 year (pessimistic)",
-                 "Survived to 1990 (optimistic)")
-
-cens_plots <- lapply(seq_along(cens_bayes), function(i) {
-  draws <- as.data.table(as.matrix(cens_bayes[[i]]$stanfit))
-  fixef <- draws[, model_params[[2]]$cols, with = FALSE]
-  fixef <- exp(fixef)
-  new_names <- data.table(comp_names = names(fixef), names = model_params[[2]]$names)
-  p <- plot_colored_intervals(fixef, new_names) +
-    labs(subtitle = cens_labels[i],
-         x = "Posteriors (89% and 95% CI)")
-  if (i > 1) {
-    p <- p + theme(axis.text.y  = element_blank(),
-                   axis.ticks.y = element_blank(),
-                   axis.title.y = element_blank())
-  }
-  p
+cens_models <- lapply(cens_datasets, function(d) {
+  coxme(
+    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
+                      editors_var, composition_vars,
+                      '(1|id)', '(1|last)'),
+    data = d, ties = 'efron')
 })
 
+# Step 6: compare coefficients — forest plot (same style as MI sensitivity)
+z95 <- qnorm(0.975); z90 <- qnorm(0.950)
+
+cens_est <- mapply(function(mod, lbl) {
+  b  <- coef(mod)
+  se <- sqrt(diag(vcov(mod)))
+  data.frame(
+    term  = names(b),
+    hr    = exp(b),
+    lo    = exp(b - z95 * se),
+    hi    = exp(b + z95 * se),
+    lo90  = exp(b - z90 * se),
+    hi90  = exp(b + z90 * se),
+    model = lbl,
+    stringsAsFactors = FALSE
+  )
+}, cens_models, names(cens_datasets), SIMPLIFY = FALSE)
+
+# term_map used above excludes editors_unk (zero variance after MI);
+# coxme models include it, so extend the map and label order here
+term_map_full  <- c(term_map,
+                    "editors_unk" = coeff_names[15])
+label_order_full <- coeff_names  # all 20 labels, editors_unk included
+
+cens_est <- bind_rows(cens_est) %>%
+  mutate(
+    label = term_map_full[term],
+    label = factor(label, levels = rev(label_order_full))
+  )
+
+p_cens <- ggplot(cens_est, aes(x = hr, y = label, color = model, shape = model)) +
+  geom_vline(xintercept = 1, linetype = "dashed", color = 'red') +
+  geom_linerange(aes(xmin = lo, xmax = hi),
+                 position = position_dodge(width = 0.5),
+                 linewidth = 0.5) +
+  geom_pointrange(aes(xmin = lo90, xmax = hi90),
+                  position = position_dodge(width = 0.5),
+                  linewidth = 2, alpha = 3/4) +
+  scale_x_log10() +
+  scale_color_manual(values = c("Excluded (original)"               = "grey10",
+                                "Closed after 1 year (pessimistic)" = "grey50",
+                                "Survived to 1990 (optimistic)"     = "grey80")) +
+  scale_shape_manual(values  = c("Excluded (original)"               = 16,
+                                 "Closed after 1 year (pessimistic)" = 17,
+                                 "Survived to 1990 (optimistic)"     = 15)) +
+  labs(x = "Hazard ratio (90% and 95% CI)", y = NULL, color = NULL, shape = NULL) +
+  theme_paper +
+  theme(legend.position = "top")
+
 tiff(filename = "figures/Fig_sensitivity_cens.tiff",
-     width = 24, height = 14, units = "cm",
+     width = 18, height = 18, units = "cm",
      compression = "lzw", bg = "white", res = 1000)
-wrap_plots(cens_plots, nrow = 1, widths = c(1, 1, 1))
+print(p_cens)
+dev.off()
+
+################################################################################
+
+# BAYESIAN COX REGRESSION MODELS ----
+
+# Function to fit models with varying predictors
+fit_stan_surv <- function(..., data, prior_sd = 1) {
+  stan_surv(
+    formula = build_cox_formula(..., '(1|id)','(1|last)'),
+    basehaz = "ms", # use a spline for the hazards
+    cores = parallel::detectCores(),
+    chains = 8,
+    prior = normal(0, prior_sd),
+    prior_intercept = normal(0, 10),
+    prior_covariance = decov(regularization = 1, concentration = 1, shape = 1, scale = 1),
+    iter = 5000, # 5000 iterations
+    warmup = 2000, # 2000 iterations to warmup
+    data = data,
+    seed = 0708
+  )
+}
+
+# Function to plot posteriors
+plot_colored_intervals <- function(fixef, new_names) {
+  # First, compute the 89% intervals and determine colors
+  intervals_data <- bayesplot::mcmc_intervals_data(
+    fixef,
+    prob = 0.89, prob_outer = 0.95,
+    point_est = "mean"
+  )
+  # Determine colors based on 89% interval position
+  intervals_data$color <- ifelse(intervals_data$l < 1 & intervals_data$h < 1, "red",
+                                 ifelse(intervals_data$l > 1 & intervals_data$h > 1, "blue", "darkgray"))
+  # Create the plot with custom colors
+  plot <- ggplot(intervals_data) +
+    # Outer interval (95%)
+    geom_segment(
+      aes(x = ll, xend = hh, y = parameter, yend = parameter, color = color),
+      linewidth = 0.5
+    ) +
+    # Inner interval (89%)
+    geom_segment(
+      aes(x = l, xend = h, y = parameter, yend = parameter, color = color),
+      linewidth = 2, alpha = 3/4
+    ) +
+    geom_vline(xintercept = 1, linetype = "dashed") + # line at one instead of 0
+    geom_point(
+      aes(x = m, y = parameter, color = color), 
+      size = 3
+    ) +
+    # Label with background box
+    geom_label(
+      aes(x = m, y = parameter, label = round(m, 2), 
+          color = ifelse(intervals_data$l < 1 & intervals_data$h < 1, "red",
+                         ifelse(intervals_data$l > 1 & intervals_data$h > 1, "blue", "grey10"))),
+      size = 2.5,
+      family = 'serif',
+      fill = "white",
+      label.padding = unit(0.15, "lines"),
+      linewidth = 0.2,
+      alpha = 0.8
+    ) +
+    scale_color_identity() +  # Use colors directly from the data
+    scale_y_discrete(
+      limits = rev(new_names$comp_names),
+      labels = rev(new_names$names)
+    ) +
+    labs(x = NULL, y = NULL) +
+    scale_x_log10() + # exponentiate coeff
+    theme_paper
+  
+  return(plot)
+}
+
+# Fit models
+m1 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
+                    'splines::ns(editors_log,df=2)', composition_vars, 
+                    data = periodical_year)
+m2 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
+                    editors_var, composition_vars, 
+                    data = periodical_year)
+
+# Save results
+models <- list(m1, m2) # keep only models 1 to 4
+saveRDS(models, "bayes_cox_models.rds") # save the models
+
+# Visualize the results
+model_params <- list(
+  list(cols = 2:20, names = c(coeff_names[1:12],
+                              'Number of editors (ln) [1st degree]',
+                              'Number of editors (ln) [2nd degree]',
+                              coeff_names[17:21])),  
+  list(cols = 2:21, names = coeff_names))
+
+# Verify column names before plotting (run once to confirm positions are correct)
+draws_check <- as.data.table(as.matrix(models[[2]]$stanfit))
+cat("Columns selected for model 2:\n")
+print(names(draws_check)[model_params[[2]]$cols])
+
+# Create plots using a loop
+plots <- list()
+for (i in seq_along(models)) {
+  # Extract posterior draws via underlying stanfit (works for stansurv objects)
+  draws  <- as.data.table(as.matrix(models[[i]]$stanfit))
+  fixef  <- draws[, model_params[[i]]$cols, with = FALSE]
+  fixef  <- exp(fixef) # exponentiate coeff
+  # Create label names
+  new_names <- data.table(
+    comp_names = names(fixef),
+    names = model_params[[i]]$names
+  )
+  # Create plot
+  plots[[i]] <- plot_colored_intervals(fixef, new_names)
+}
+
+# Add subtitles and x-labels to the bottom-most panels
+plots[[1]] <- plots[[1]] + labs(subtitle = expression(bold('Natural-spline function')),
+                                x = "Posteriors (89% and 95% CI)")
+plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('Categorical specification (ref: 1-2 editors)')),
+                                x = "Posteriors (89% and 95% CI)")
+
+# Export visualizations
+tiff(filename="figures/Fig8.tiff",
+     width=24, height=12,units="cm", 
+     compression="lzw",bg="white",res=1000)
+ggarrange(plotlist = plots,
+          nrow=1,ncol=2,
+          labels=LETTERS[1:2],common.legend = TRUE)
 dev.off()
 
 ################################################################################
