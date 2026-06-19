@@ -567,22 +567,22 @@ dev.off()
 
 # Base formula (mirrors the final ERGM model)
 formula_base <- chosen ~ distance_log_z + start_z + year_diff_log_z +
-  politics + minorities + religion + #music + # no within-choice-set variance
-  btw_politics + btw_religion + btw_music +
+  politics + minorities + religion + music + # no within-choice-set variance
+  btw_politics + btw_religion + #btw_music +
   participants_log_z + participants_diff_log_z +
   strata(id)
 
 # Leningrad: no minorities, no distance (always zero within city)
 formula_leningrad <- chosen ~ start_z + year_diff_log_z +
-  politics + religion + #music + # no within-choice-set variance
-  btw_politics + btw_religion + btw_music +
+  politics + religion + music + # no within-choice-set variance
+  btw_politics + btw_religion + #btw_music +
   participants_log_z + participants_diff_log_z +
   strata(id)
 
 # Moscow: no btw_religion, no distance (always zero within city)
 formula_moscow <- chosen ~ start_z + year_diff_log_z +
-  politics + minorities + religion + #music + # no within-choice-set variance
-  btw_politics + btw_music +
+  politics + minorities + religion + music + # no within-choice-set variance
+  btw_politics + #btw_music +
   participants_log_z + participants_diff_log_z +
   strata(id)
 
@@ -625,20 +625,20 @@ sjPlot::tab_model(models,
 
 formulas_mclogit_by_dataset <- list(
   full      = cbind(chosen, id) ~ distance_log_z + start_z + year_diff_log_z +
-    politics + minorities + religion + #music + # no within-choice-set variance
-    btw_politics + btw_religion + btw_music +
+    politics + minorities + religion + music + # no within-choice-set variance
+    btw_politics + btw_religion + #btw_music +
     participants_log_z + participants_diff_log_z,
   cs_160    = cbind(chosen, id) ~ distance_log_z + start_z + year_diff_log_z +
-    politics + minorities + religion + #music + # no within-choice-set variance
-    btw_politics + btw_religion + btw_music +
+    politics + minorities + religion + music + # no within-choice-set variance
+    btw_politics + btw_religion + #btw_music +
     participants_log_z + participants_diff_log_z,
   leningrad = cbind(chosen, id) ~ start_z + year_diff_log_z +
-    politics + religion + #music + # no within-choice-set variance
-    btw_politics + btw_religion + btw_music +
+    politics + religion + music + # no within-choice-set variance
+    btw_politics + btw_religion + #btw_music +
     participants_log_z + participants_diff_log_z,
   moscow    = cbind(chosen, id) ~ start_z + year_diff_log_z +
-    politics + minorities + religion + #music + # no within-choice-set variance
-    btw_politics + btw_music +
+    politics + minorities + religion + music + # no within-choice-set variance
+    btw_politics + #btw_music +
     participants_log_z + participants_diff_log_z
 )
 
@@ -667,23 +667,23 @@ sjPlot::tab_model(models_mclogit,
 
 formulas_glmer_by_dataset <- list(
   full      = chosen ~ distance_log_z + start_z + year_diff_log_z +
-    politics + minorities + religion + #music + # no within-choice-set variance
-    btw_politics + btw_religion + btw_music +
+    politics + minorities + religion + music + # no within-choice-set variance
+    btw_politics + btw_religion + #btw_music +
     participants_log_z + participants_diff_log_z +
     (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver),
   cs_160    = chosen ~ distance_log_z + start_z + year_diff_log_z +
-    politics + minorities + religion + #music + # no within-choice-set variance
-    btw_politics + btw_religion + btw_music +
+    politics + minorities + religion + music + # no within-choice-set variance
+    btw_politics + btw_religion + #btw_music +
     participants_log_z + participants_diff_log_z +
     (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver),
   leningrad = chosen ~ start_z + year_diff_log_z +
-    politics + religion + #music + # no within-choice-set variance
-    btw_politics + btw_religion + btw_music +
+    politics + religion + music + # no within-choice-set variance
+    btw_politics + btw_religion + #btw_music +
     participants_log_z + participants_diff_log_z +
     (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver),
   moscow    = chosen ~ start_z + year_diff_log_z +
-    politics + minorities + religion + #music + # no within-choice-set variance
-    btw_politics + btw_music +
+    politics + minorities + religion + music + # no within-choice-set variance
+    btw_politics + #btw_music +
     participants_log_z + participants_diff_log_z +
     (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver)
 )
@@ -704,195 +704,5 @@ for (cs_name in names(all_choice_sets)) {
 sjPlot::tab_model(ml_models,
                   show.se=TRUE,show.ci=FALSE,digits=2,
                   dv.labels=lbs_datasets)
-
-################################################################################
-
-# ============================================
-# BAYESIAN MULTILEVEL LOGIT MODELS ----
-# ============================================
-
-# Priors
-fixed_effects_prior <- set_prior("normal(0, 1)", class = "b")
-random_effects_prior <- set_prior("student_t(3, 0, 1)", class = "sd")
-my_priors <- c(fixed_effects_prior, random_effects_prior)
-
-bayes_formulas_by_dataset <- list(
-  full      = bf(chosen ~ distance_log_z + start_z + year_diff_log_z +
-    politics + minorities + religion + #music + # no within-choice-set variance
-    btw_politics + btw_religion + btw_music +
-    participants_log_z + participants_diff_log_z +
-    (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver)),
-  cs_160    = bf(chosen ~ distance_log_z + start_z + year_diff_log_z +
-    politics + minorities + religion + #music + # no within-choice-set variance
-    btw_politics + btw_religion + btw_music +
-    participants_log_z + participants_diff_log_z +
-    (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver)),
-  leningrad = bf(chosen ~ start_z + year_diff_log_z +
-    politics + religion + #music + # no within-choice-set variance
-    btw_politics + btw_religion + btw_music +
-    participants_log_z + participants_diff_log_z +
-    (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver)),
-  moscow    = bf(chosen ~ start_z + year_diff_log_z +
-    politics + minorities + religion + #music + # no within-choice-set variance
-    btw_politics + btw_music +
-    participants_log_z + participants_diff_log_z +
-    (1 | id) + (1 | participant) + (1 | sender) + (1 | receiver))
-)
-
-# Fit Bayesian model across all four datasets
-bayes_models <- list()
-
-for(cs_name in names(all_choice_sets)) {
-  cat(sprintf("Fitting Bayesian model on %s...\n", cs_name))
-
-  bayes_models[[cs_name]] <-
-    brm(
-      formula = bayes_formulas_by_dataset[[cs_name]],
-      family = bernoulli(link = "logit"),
-      prior = my_priors,
-      cores = parallel::detectCores(),
-      chains = 8,
-      iter = 2000,
-      warmup = 1000,
-      data = all_choice_sets[[cs_name]],
-      seed = 0708
-    )
-}
-
-# Save results
-saveRDS(bayes_models, "bayes_logit_models.rds") # save the models
-
-# ============================================
-# VISUALIZE THE RESULTS ----
-# ============================================
-
-# Function to visualize results
-plot_colored_intervals <- function(fixef, new_names, exclude_intercept = TRUE, show_y_axis = TRUE) {
-  # Compute intervals on the log-odds scale (no transformation)
-  intervals_data <- bayesplot::mcmc_intervals_data(
-    fixef,
-    prob = 0.89, prob_outer = 0.95,
-    point_est = "mean"
-  )
-  
-  # Exponentiate to odds ratios for plotting and color determination
-  intervals_data$ll <- exp(intervals_data$ll)
-  intervals_data$l <- exp(intervals_data$l)
-  intervals_data$m <- exp(intervals_data$m)
-  intervals_data$h <- exp(intervals_data$h)
-  intervals_data$hh <- exp(intervals_data$hh)
-  
-  # Optionally exclude intercept
-  if (exclude_intercept) {
-    intervals_data <- intervals_data[!grepl("Intercept", intervals_data$parameter), ]
-    new_names <- new_names[!grepl("Intercept", new_names$comp_names), ]
-  }
-  
-  # Determine colors based on 89% interval position (around 1 for odds ratios)
-  intervals_data$color <- ifelse(intervals_data$l < 1 & intervals_data$h < 1, "red",
-                                 ifelse(intervals_data$l > 1 & intervals_data$h > 1, "blue", "darkgray"))
-  
-  # Create the plot
-  plot <- ggplot(intervals_data) +
-    geom_segment(
-      aes(x = ll, xend = hh, y = parameter, yend = parameter, color = color),
-      linewidth = 0.5
-    ) +
-    geom_segment(
-      aes(x = l, xend = h, y = parameter, yend = parameter, color = color),
-      linewidth = 2, alpha = 3/4
-    ) +
-    geom_vline(xintercept = 1, linetype = "dashed") +
-    geom_point(
-      aes(x = m, y = parameter, color = color), 
-      size = 3
-    ) +
-    # Label with background box
-    geom_label(
-      aes(x = m, y = parameter, label = round(m, 2), 
-          color = ifelse(intervals_data$l < 1 & intervals_data$h < 1, "red",
-                         ifelse(intervals_data$l > 1 & intervals_data$h > 1, "blue", "grey10"))),
-      size = 2.5,
-      family = 'serif',
-      fill = "white",
-      label.padding = unit(0.15, "lines"),
-      label.size = 0.2,
-      alpha = 0.8
-    ) +
-    scale_color_identity() +
-    scale_y_discrete(
-      limits = rev(new_names$comp_names),
-      labels = if(show_y_axis) rev(new_names$names) else NULL
-    ) +
-    labs(x = "Posteriors (89% and 95% CI)", y = NULL) +
-    scale_x_log10() +
-    theme_paper
-  
-  # Conditionally remove y-axis elements
-  if (!show_y_axis) {
-    plot <- plot + theme(
-      axis.text.y = element_blank(),
-      axis.ticks.y = element_blank()
-    )
-  }
-  
-  return(plot)
-}
-
-# Visualize the results
-# Names of the coefficients to be displayed
-# m1 (ERGM mirror) params
-model_params_m1 <- c("Intercept",
-                     "Distance in km (ln)",
-                     "Start year",
-                     "Temporal gap (ln)",
-                     "Rights/Politics",
-                     "Minorities",
-                     "Religion/Philosophy",
-                     "Between Rights/Politics",
-                     "Between Religion/Philosophy",
-                     "Between Music",
-                     "Participants (ln)",
-                     "Difference in participants (ln)")
-
-# Leningrad: no Distance, no Minorities
-model_params_leningrad <- model_params_m1[!model_params_m1 %in% c("Distance in km (ln)", "Minorities")]
-# Moscow: no Distance, no Between Religion/Philosophy
-model_params_moscow    <- model_params_m1[!model_params_m1 %in% c("Distance in km (ln)", "Between Religion/Philosophy")]
-
-params_by_dataset <- list(
-  full = model_params_m1, cs_160 = model_params_m1,
-  leningrad = model_params_leningrad, moscow = model_params_moscow
-)
-
-subtitles <- list(
-  expression(bold('All journals')),
-  expression(bold('<=100 miles')),
-  expression(bold('Leningrad')),
-  expression(bold('Moscow'))
-)
-
-plots <- list()
-for(i in seq_along(bayes_models)) {
-  cs_name <- names(bayes_models)[i]
-  all_vars <- variables(bayes_models[[i]])
-  b_vars <- grep("^b_", all_vars, value = TRUE)
-  fixef_samples <- as.matrix(bayes_models[[i]], variable = b_vars)
-
-  new_names <- data.frame(
-    comp_names = colnames(fixef_samples),
-    names = params_by_dataset[[cs_name]])
-
-  plots[[i]] <- plot_colored_intervals(fixef_samples, new_names = new_names, show_y_axis = TRUE)
-  plots[[i]] <- plots[[i]] + labs(subtitle = subtitles[[i]])
-}
-
-# Export visualization: 2 rows x 2 cols (row = full/160km, leningrad/moscow)
-tiff(filename="figures/Fig13.tiff",
-     width=20, height=16,units="cm",
-     compression="lzw",bg="white",res=1000)
-ggarrange(plotlist = plots,
-          nrow = 2, ncol = 2)
-dev.off()
 
 ################################################################################
