@@ -112,26 +112,6 @@ periodical_year <- periodical_year %>%
 
 ################################################################################
 
-# SOURCES OF THE MISSINGNESS ----
-
-# Editorial information missing
-periodicals[,table(is.na(editors))]
-miss_model1 <- glm(is.na(end) ~ cohort + leningrad + moscow + multicity +
-                     politics + minorities + religion + music,
-                   data = periodicals, 
-                   family = binomial(link = "logit"))
-summary(miss_model1)
-
-# End date of the journal missing missing
-periodicals[,table(is.na(end))]
-miss_model2 <- glm(is.na(end) ~ cohort + leningrad + moscow + multicity +
-                     politics + minorities + religion + music + editors_cat,
-                   data = periodicals, 
-                   family = binomial(link = "logit"))
-summary(miss_model2)
-
-################################################################################
-
 # UNI AND BIVARIATE DESCRIPTIVES ----
 
 # 1) JOURNAL-LEVEL (N = 304)
@@ -585,6 +565,28 @@ for (i in (transform)) { print(cox.zph(models_loc$cox2, transform = i)) }
 # Multi-collinearity
 check_collinearity(models_loc$cox1) # low correlation
 check_collinearity(models_loc$cox2) # low correlation
+
+################################################################################
+
+# SOURCES OF THE MISSINGNESS ----
+
+# Editorial information missing
+periodicals[,table(is.na(editors))]
+miss_model1 <- glm(is.na(editors) ~ cohort + leningrad + moscow + multicity +
+                     politics + minorities + religion + music,
+                   data = periodicals, 
+                   family = binomial(link = "logit"))
+summary(miss_model1)
+performance((miss_model1))
+
+# End date of the journal missing missing
+periodicals[,table(is.na(end))]
+miss_model2 <- glm(is.na(end) ~ cohort + leningrad + moscow + multicity +
+                     politics + minorities + religion + music + editors_cat,
+                   data = periodicals, 
+                   family = binomial(link = "logit"))
+summary(miss_model2)
+performance((miss_model2))
 
 ################################################################################
 
