@@ -149,7 +149,7 @@ p1 <- ggstatsplot::ggcorrmat(
                   earlyjournals,midjournals,latejournals,
                   leningrad,moscow,multicity,
                   politics,minorities,religion,music,
-                  editors_34,editors_5, editors_unk,
+                  editors_log,
                   women,jews,nonrussians,prev_samizdat) %>%
     mutate(across(everything(), as.numeric)) %>%
     as.data.table(.),
@@ -164,7 +164,7 @@ lbs <- c('Years of activity (ln)',
          'Created in 1956-1968','Created in 1969-1979','Created in 1980-1986',
          'Leningrad','Moscow','Several locations',
          'Rights/Politics','Minorities','Religion/Philosophy','Music',
-         '3-4 editors','5+ editors','Unknown number of editors', 
+         'Number of editors (ln)',
          'Women editors','Jewish editors','Other minority editors',
          'Previous samizdat participant')
 
@@ -191,7 +191,7 @@ p2 <- ggstatsplot::ggcorrmat(
                   earlyjournals,midjournals,latejournals,
                   leningrad,moscow,multicity,
                   politics,minorities,religion,music,
-                  editors_34,editors_5, editors_unk,
+                  editors_log,
                   women,jews,nonrussians,prev_samizdat,
                   repression_log) %>%
     mutate(across(everything(), as.numeric)) %>%
@@ -207,7 +207,7 @@ lbs <- c('Journal discontinuation',
          'Created in 1956-1968','Created in 1969-1979','Created in 1980-1986',
          'Leningrad','Moscow','Several locations',
          'Rights/Politics','Minorities','Religion/Philosophy','Music',
-         '3-4 editors','5+ editors','Unknown number of editors', 
+         'Number of editors (ln)', 
          'Women editors','Jewish editors','Other minority editors',
          'Previous samizdat participant',
          'Number of convictions (ln)')
@@ -286,12 +286,12 @@ models <- list(
     data = periodical_year,ties = 'efron'),
   cox6 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      'splines::ns(editors_log,df=2)',
+                      'editors_log',
                       '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox7 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      'splines::ns(editors_log,df=2)', composition_vars,
+                      'editors_log', composition_vars,
                       '(1|id)','(1|last)'),
     data = periodical_year,ties = 'efron'),
   cox8 = coxme(
@@ -965,7 +965,7 @@ plot_colored_intervals <- function(fixef, new_names) {
 
 # Fit models
 m1 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
-                    'splines::ns(editors_log,df=2)', composition_vars, 
+                    'editors_log', composition_vars, 
                     data = periodical_year)
 m2 <- fit_stan_surv(time_vars, repression_vars, location_vars, subject_vars,
                     editors_var, composition_vars, 
@@ -977,10 +977,9 @@ saveRDS(models, "bayes_cox_models.rds") # save the models
 
 # Visualize the results
 model_params <- list(
-  list(cols = 2:20, names = c(coeff_names[1:12],
-                              'Number of editors (ln) [1st degree]',
-                              'Number of editors (ln) [2nd degree]',
-                              coeff_names[17:21])),  
+  list(cols = 2:19, names = c(coeff_names[1:12],
+                              'Number of editors (ln)',
+                              coeff_names[16:20])),  
   list(cols = 2:21, names = coeff_names))
 
 # Verify column names before plotting (run once to confirm positions are correct)
