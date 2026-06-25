@@ -848,7 +848,7 @@ participants <- left_join(participants,part_start_year,by='Participant')
 
 prev_act <- participants %>%
   filter(start > part_start_year) %>% # Journals with experienced participants
-  summarize(journal_id = unique(journal_id)) # extract IDs
+  distinct(journal_id) # extract IDs
 prev_act
 
 # Add this information
