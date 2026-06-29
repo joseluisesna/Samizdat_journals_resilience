@@ -568,6 +568,58 @@ check_collinearity(models_loc$cox2) # low correlation
 
 ################################################################################
 
+# CLOSING RATE PER CALENDAR YEAR ----
+
+# (events / at-risk), with 95% Wilson confidence intervals
+haz_year <- periodical_year[, .(
+  at_risk = .N,
+  events  = sum(closing)
+), by = last][order(last)]
+haz_year[, hazard := events / at_risk]
+# Wilson CI: more accurate than normal approx near 0
+haz_year[, ci_lo := (hazard + qnorm(0.975)^2 / (2 * at_risk) -
+                       qnorm(0.975) * sqrt(hazard * (1 - hazard) / at_risk +
+                                             qnorm(0.975)^2 / (4 * at_risk^2))) /
+           (1 + qnorm(0.975)^2 / at_risk)]
+haz_year[, ci_hi := (hazard + qnorm(0.975)^2 / (2 * at_risk) +
+                       qnorm(0.975) * sqrt(hazard * (1 - hazard) / at_risk +
+                                             qnorm(0.975)^2 / (4 * at_risk^2))) /
+           (1 + qnorm(0.975)^2 / at_risk)]
+
+p_haz_year <- ggplot(haz_year, aes(x = last, y = hazard)) +
+  # Events
+  geom_vline(xintercept = c(1968,1979,1985),linetype='dashed',color='red3') +  
+  annotate(
+    "text", x = 1968 - .5, y = .75,  # Adjusted x-position
+    label = "Prague Spring",
+    hjust = 0.5,  # Right-justify
+    vjust = 0.5, # Center vertically
+    srt = 90, size = 3, color = "red3", family = "serif") +
+  annotate(
+    "text", x = 1979 - .5, y = .75,
+    label = "Crackdown on unofficial intellectuals",
+    hjust = 0.5, srt = 90, size = 3, color = "red3", family = "serif") +
+  annotate(
+    "text", x = 1985 - .5, y = .75,
+    label = '"Glasnot" and "Perestroika"',
+    hjust = 0.5, srt = 90, size = 3, color = "red3", family = "serif" ) +
+  # Main plot
+  geom_ribbon(aes(ymin = ci_lo, ymax = ci_hi), color = 'grey30', linetype = 'dashed', alpha = 1/4) +
+  geom_line(color = 'grey30') + geom_point(aes(size = at_risk)) +
+  scale_size_continuous(range = c(1, 5), guide = "none") +
+  geom_text(aes(label = at_risk), vjust = -2, size = 3, color = "grey10", family = "serif") +
+  scale_x_continuous(breaks = seq(1955, 1990, 5)) +
+  scale_y_continuous(labels = percent_format(scale = 100), limits = c(0, 1)) +
+  labs(x = 'Calendar time', y = '(Wilson CI) hazard probability')
+
+tiff(filename = "figures/Fig8.tiff",
+     width = 18, height = 10, units = "cm",
+     compression = "lzw", bg = "white", res = 1000)
+print(p_haz_year)
+dev.off()
+
+################################################################################
+
 # SOURCES OF THE MISSINGNESS ----
 
 # Editorial information missing
@@ -1012,7 +1064,7 @@ plots[[2]] <- plots[[2]] + labs(subtitle = expression(bold('Categorical specific
                                 x = "Posteriors (89% and 95% CI)")
 
 # Export visualizations
-tiff(filename="figures/Fig8.tiff",
+tiff(filename="figures/Fig9.tiff",
      width=24, height=12,units="cm", 
      compression="lzw",bg="white",res=1000)
 ggarrange(plotlist = plots,

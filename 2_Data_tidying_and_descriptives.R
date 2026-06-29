@@ -152,7 +152,7 @@ repression_plot$article <- factor(repression_plot$article,
 tiff(filename = "figures/Fig1.tiff", width = 20, height = 12, units = "cm", 
      compression = "lzw", bg = "white", res = 1000)
 ggplot(data = repression_plot) +
-  geom_vline(xintercept = c(1968,1979,1986),linetype='dashed',color='red3') +  
+  geom_vline(xintercept = c(1968,1979,1985),linetype='dashed',color='red3') +  
   annotate(
     "text", x = 1968 - .5, y = 1250,  # Adjusted x-position
     label = "Prague Spring",
@@ -164,7 +164,7 @@ ggplot(data = repression_plot) +
     label = "Crackdown on unofficial intellectuals",
     hjust = 0.5, srt = 90, size = 3, color = "red3", family = "serif") +
   annotate(
-    "text", x = 1986 - .5, y = 1250,
+    "text", x = 1985 - .5, y = 1250,
     label = '"Glasnot" and "Perestroika"',
     hjust = 0.5, srt = 90, size = 3, color = "red3", family = "serif" ) +
   geom_area(aes(x = year, y = count, fill = article), color = 'grey15', alpha = .5) +
