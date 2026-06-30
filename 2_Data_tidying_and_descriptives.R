@@ -175,7 +175,7 @@ ggplot(data = repression_plot) +
             srt = 45, size=3, family = "serif") +  
   scale_fill_manual(values = brewer.pal(5,"Greys")[c(5,3)]) +
   labs(x='Calendar time',y='Count',fill=NULL) +
-  theme(legend.position = c(0.825,0.8))
+  theme(legend.position = c(0.8,0.85))
 dev.off()
 
 ################################################################################
