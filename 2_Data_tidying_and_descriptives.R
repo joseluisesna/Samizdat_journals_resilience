@@ -12,7 +12,6 @@ library(ggpubr);library(RColorBrewer);library(scales) # for visualization purpos
 library(stringr) # for detection of text patterns
 library(maps) # for geopgraphic data
 library(survival) # for expanding data to event-history format
-library(bshazard) # for smoothed hazard probabilities
 library(igraph);library(netseg) # for network descriptives and visualizations
 library(broom) # for model's presentation
 
@@ -69,15 +68,24 @@ periodicals[end == '',end := NA]
 periodicals[,start := as.integer(start)]
 periodicals[,end := as.integer(end)]
 
-# For country and city, if 'unknown' or '', use NA instead
+# For country and city, if 'unknown' or '', use "Missing" instead
 periodicals[country %in% c('','unknown'),.(id,title,country,city)]
-periodicals[country %in% c('','unknown'),country := NA]
+periodicals[country %in% c('','unknown'),country := '(Location unknown)']
 periodicals[city %in% c('','unknown'),.(id,title,country,city)]
-periodicals[city %in% c('','unknown'),city := NA]
+periodicals[city %in% c('','unknown'),city := '(Location unknown)']
 # There are an additional 29 cases that read s.l. "sine loco"
-periodicals[str_detect(city,'s.l.'),.(id,title,country,city)] 
+periodicals[str_detect(city,'s.l.'),.(id,title,country,city)]
 periodicals[,sineloco := ifelse(str_detect(city,'s.l.'),'Sine loco','Known city')]
-# But in 24 of the 29 cases, we know the country at least
+# Replace s.l. segments with "Missing" in pipe-separated city strings
+periodicals[, city := sapply(str_split(city, "\\|"), function(parts) {
+  parts <- str_trim(parts)
+  parts[str_detect(parts, 's\\.l\\.')] <- "(Location unknown)"
+  paste(parts, collapse = "|")
+})]
+periodicals[, table(city, useNA = 'always')]
+# Missing location is especially prevalent in Lithuania
+periodicals[city == '(Location unknown)',table(country)] 
+
 # 24 journals with known multiple places
 periodicals[str_detect(city,'\\|'),.(id,title,country,city)]
 # Let's mark these as multi-location
@@ -85,10 +93,6 @@ periodicals[,multicity := ifelse(str_detect(city,"\\|"),'Several locations','One
 # How many of these in Moscow or Leningrad?
 periodicals[multicity == 'Several locations',sum(str_detect(city,'Moscow|Leningrad'))] # 17
 periodicals[multicity == 'Several locations',sum(str_detect(city,'Moscow'))] # 14
-
-# If s.l. without no specific country, let's consider city as missing
-periodicals[city == 's.l.',city := NA]
-periodicals[,table(city,useNA='always')] # 9 NAs
 
 ################################################################################
 
@@ -98,13 +102,21 @@ periodicals[,table(city,useNA='always')] # 9 NAs
 periodicals[,range(start)] # 1956-1986
 hist(periodicals[,start], breaks = 31)
 
+periodicals[,table(cut(start, c(min(periodicals$start, na.rm = TRUE) - 1, 1968, 1979,
+                              max(periodicals$start, na.rm = TRUE)),
+                       right = TRUE), useNA = 'always')]
+# 50 journals created between 1956-68, 140 between 1969-79, and 114 between 1980-86
+
 # When where these journals closed?
 nrow(periodicals[is.na(end)]) # 43 is not stated when they finished
 periodicals[,range(end,na.rm=TRUE)] # 1956-2013
 hist(periodicals[,end], breaks = 31)
 # More details
-nrow(periodicals[end <= 1990]) # 247 journals closed up to 1990
-nrow(periodicals[end > 1990]) # 14 journals closed after 1990
+periodicals[,table(cut(end, c(min(periodicals$end, na.rm = TRUE) - 1, 1986, 1990,
+                        max(periodicals$end, na.rm = TRUE)),
+                 right = TRUE), useNA = 'always')]
+# 209 closed up to 1986, 38 journals closed between 1987-90, and 14 after 1990
+# 43 journals are missing the end date
 
 # Journals by country
 # To look at this better, let's split, so we can have journal-country information
@@ -152,19 +164,19 @@ repression_plot$article <- factor(repression_plot$article,
 tiff(filename = "figures/Fig1.tiff", width = 20, height = 12, units = "cm", 
      compression = "lzw", bg = "white", res = 1000)
 ggplot(data = repression_plot) +
-  geom_vline(xintercept = c(1968,1979,1985),linetype='dashed',color='red3') +  
+  geom_vline(xintercept = c(1968.5,1979.5,1985.5),linetype='dashed',color='red3') +  
   annotate(
-    "text", x = 1968 - .5, y = 1250,  # Adjusted x-position
+    "text", x = 1968.5 - .5, y = 1250,  # Adjusted x-position
     label = "Prague Spring",
     hjust = 0.5,  # Right-justify
     vjust = 0.5, # Center vertically
     srt = 90, size = 3, color = "red3", family = "serif") +
   annotate(
-    "text", x = 1979 - .5, y = 1250,
+    "text", x = 1979.5 - .5, y = 1250,
     label = "Crackdown on unofficial intellectuals",
     hjust = 0.5, srt = 90, size = 3, color = "red3", family = "serif") +
   annotate(
-    "text", x = 1985 - .5, y = 1250,
+    "text", x = 1985.5 - .5, y = 1250,
     label = '"Glasnot" and "Perestroika"',
     hjust = 0.5, srt = 90, size = 3, color = "red3", family = "serif" ) +
   geom_area(aes(x = year, y = count, fill = article), color = 'grey15', alpha = .5) +
@@ -175,7 +187,7 @@ ggplot(data = repression_plot) +
             srt = 45, size=3, family = "serif") +  
   scale_fill_manual(values = brewer.pal(5,"Greys")[c(5,3)]) +
   labs(x='Calendar time',y='Count',fill=NULL) +
-  theme(legend.position = c(0.8,0.85))
+  theme(legend.position = c(0.825,0.85))
 dev.off()
 
 ################################################################################
@@ -675,8 +687,8 @@ V(journal_graph)$music <- ifelse(periodicals$music == 'Music','Yes','No')
 journal_graph
 
 # Only Leningrad's and Moscow's journal-to-journals projections 
-network1 <- delete_vertices(journal_graph, periodicals[is.na(city) | !str_detect(city,'Leningrad')]$id)
-network2 <- delete_vertices(journal_graph, periodicals[is.na(city) | !str_detect(city,'Moscow')]$id)
+network1 <- delete_vertices(journal_graph, periodicals[!str_detect(city,'Leningrad')]$id)
+network2 <- delete_vertices(journal_graph, periodicals[!str_detect(city,'Moscow')]$id)
 
 ####################
 
@@ -865,15 +877,25 @@ periodicals[,table(prev_samizdat)]
 periodicals[,table(is.na(end))] # Remember we miss the end dates of 43 journals
 periodicals[is.na(end),table(start)] # most of them appear in late years
 
-# Truncate observation in 1990...
-# Classify journals based on whether they closed between 1956-91, after this
-periodicals[,closingdate := ifelse(end <= 1990,'1956-1990','after 1990')]
-periodicals[,table(closingdate, useNA='always')] # checked (14 cases of right truncation)
-periodicals[,last := ifelse(closingdate == '1956-1990', end, 1990)] 
-periodicals[,table(last,closingdate)] # checked
+# Truncate observation in 1986...
+# Classify journals based on whether they closed between 1956-86, after this
+periodicals[,closingdate_86 := ifelse(end <= 1986,'1956-1986','after 1986')]
+periodicals[,table(closingdate_86, useNA='always')] # checked (52 cases of right truncation)
+periodicals[,last_86 := ifelse(closingdate_86 == '1956-1986', end, 1986)] 
+periodicals[,table(last_86,closingdate_86)] # checked
 # Mark non-censored as having a closing date (the event of interest)
-periodicals[,closing := ifelse(closingdate != 'after 1990',1,0)]
-periodicals[,table(closing,closingdate)] # 247 closings and 14 truncations
+periodicals[,closing := ifelse(closingdate_86 != 'after 1986',1,0)]
+periodicals[,table(closing,closingdate_86)] # 209 closings and 52 truncations
+
+# Truncate observation in 1990...
+# Classify journals based on whether they closed between 1956-90, after this
+periodicals[,closingdate_90 := ifelse(end <= 1990,'1956-1990','after 1990')]
+periodicals[,table(closingdate_90, useNA='always')] # checked (14 cases of right truncation)
+periodicals[,last_90 := ifelse(closingdate_90 == '1956-1990', end, 1990)] 
+periodicals[,table(last_90,closingdate_90)] # checked
+# Mark non-censored as having a closing date (the event of interest)
+periodicals[,closing := ifelse(closingdate_90 != 'after 1990',1,0)]
+periodicals[,table(closing,closingdate_90)] # 247 closings and 14 truncations
 
 # Let's check again the number of years active after adding these changes
 periodicals[,mean(yearsactive,na.rm=TRUE)] # 3.18 years on average
@@ -888,43 +910,60 @@ periodicals[,mean(yearsactive >= 5,na.rm=TRUE)] # 21.5% of the journals
 
 # Expand the data
 # Since many periodicals were closed the year of the creation, lets use the start year minus 1
-periodicals[,onset := start - 1]
+periodicals[, onset := start - 1]
 
-# Whole data (from 1955 to 2013, indicating actual end dates)
-periodicals[,closing := ifelse(!is.na(end),1,0)]
-periodical_year_whole <- survSplit(data=periodicals,
-                                   cut=1955:periodicals[,max(end, na.rm = TRUE)],
-                                   start='onset',end='end',event='closing')
-# With truncation in 1990
-periodicals[,closing := ifelse(closingdate != 'after 1990',1,0)]
-periodical_year <- survSplit(data=periodicals,
-                             cut=1955:1990,
-                             start='onset',end='last',event='closing')
-# Turn into data table format
-periodical_year <- as.data.table(periodical_year)
+# Whole data (from 1955 to 2013, known end dates only; all are events)
+periodicals[, closing := 1L]
+periodical_year_whole <- as.data.table(
+  survSplit(data = periodicals[!is.na(end)],
+            cut = 1955:periodicals[, max(end, na.rm = TRUE)],
+            start = 'onset', end = 'end', event = 'closing'))
 
-# Let's create values indicating the number of years active
-periodical_year[,onset_eha := onset-start]
-periodical_year[,last_eha := last-start]
+# With truncation in 1986 (known end dates only)
+periodicals[, closing_1986 := ifelse(closingdate_86 == '1956-1986',1L,0L)]
+periodical_year_1986 <- as.data.table(
+  survSplit(data = periodicals[!is.na(end)], 
+            cut = 1955:1986,
+            start = 'onset', end = 'last_86', event = 'closing_1986'))
+periodical_year_1986[, onset_eha := onset - start]
+periodical_year_1986[, last_eha  := last_86  - start]
+periodical_year_1986[, closing := closing_1986]
+
+# With truncation in 1990 (known end dates only)
+periodicals[, closing_1990 := ifelse(closingdate_90 == '1956-1990',1L,0L)]
+periodical_year_1990 <- as.data.table(
+  survSplit(data = periodicals[!is.na(end)], 
+            cut = 1955:1990,
+            start = 'onset', end = 'last_90', event = 'closing_1990'))
+periodical_year_1990[, onset_eha := onset - start]
+periodical_year_1990[, last_eha  := last_90  - start]
+periodical_year_1990[, closing := closing_1990]
 
 ################################################################################
 
 # KAPLAN-MEIER CURVERS ---- 
 
-# General (full data)
-
 # Fit the survival model
-fit1 <- survfit(Surv(onset_eha,last_eha,closing)~1,data=periodical_year,
+fit1 <- survfit(Surv(onset_eha,last_eha,closing)~1,data=periodical_year_1986,
                 conf.type='log',conf.int=.95,type="kaplan-meier",error='greenwood')
 (hazarddata <- as.data.table(tidy(fit1)))
 
-# Get hazards
-hazarddata[,hazard := n.event/n.risk]
-# Get smoothed hazard probabilities for SE
-knotsnumber <- floor(nrow(hazarddata)/4) # observations divided by 4 (rule of thumb)
-hzp <- bshazard(fit1,data=periodical_year[!is.na(end)],nk=3) # use the knots for B-spline
-(hzp <- as.data.table(summary(hzp)$HazardEstimates))
-hzp[,time := time - 0.5] # minus a half
+# (events / at-risk) with 95% Wilson confidence intervals
+haz_year <- periodical_year_1986[, .(
+  at_risk = .N,
+  events  = sum(closing)
+), by = last_eha][order(last_eha)]
+haz_year[, hazard := events / at_risk]
+haz_year[, ci_lo := (hazard + qnorm(0.975)^2 / (2 * at_risk) -
+                       qnorm(0.975) * sqrt(hazard * (1 - hazard) / at_risk +
+                                             qnorm(0.975)^2 / (4 * at_risk^2))) /
+           (1 + qnorm(0.975)^2 / at_risk)]
+haz_year[ci_lo < 0, ci_lo := 0]
+haz_year[, ci_hi := (hazard + qnorm(0.975)^2 / (2 * at_risk) +
+                       qnorm(0.975) * sqrt(hazard * (1 - hazard) / at_risk +
+                                             qnorm(0.975)^2 / (4 * at_risk^2))) /
+           (1 + qnorm(0.975)^2 / at_risk)]
+haz_year
 
 # Visualization
 # Start year
@@ -938,17 +977,15 @@ plotdata <- data.table(end =  periodicals[,min(end,na.rm = TRUE)]: periodicals[,
 plotdata2 <- periodicals %>% group_by(end) %>% summarise(n = n())
 plotdata <- data.table(merge(plotdata,plotdata2,by='end',all.x=TRUE))
 plotdata[is.na(n),n := 0] # fill dates with no journal ending
-
 p2 <- ggplot(data=plotdata,
              aes(x=end,y=n)) +
   geom_line(alpha=.5) + geom_point(aes(size = ifelse(n == 0,NA,1.5))) +
   ylim(c(0,30)) +
   labs(x=NULL,y='Periodicals ceasing activity') +
   scale_size_identity(guide = "none") # Critical for removing size legend
-
 # Active periodicals
-p3 <- ggplot(data=periodical_year_whole,aes(x=end,
-                                            fill=factor(closing,levels=0:1,labels=c('Not closing','Closing')))) +
+p3 <- ggplot(data=periodical_year_whole,
+             aes(x=end, fill=factor(closing,levels=0:1,labels=c('Not closing','Closing')))) +
   geom_histogram(binwidth = 1,color='black') +
   scale_fill_manual(values = brewer.pal(3,"Greys")[c(1,3)]) +
   labs(x='Calendar time',y='Active periodicals',fill=NULL) +
@@ -958,21 +995,23 @@ p4 <- ggplot(data=hazarddata,aes(time,n.risk)) +
   geom_col(color='grey20',fill='grey75') +
   labs(x=NULL,y='Periodicals (risk set)') 
 # Hazards
-p5 <- ggplot(data=hazarddata,aes(x=time,y=hazard)) +
-  # add smoothed harzards
-  geom_ribbon(data=hzp,
-              aes(x=time,y=hazard,ymin=lower,ymax=upper),color='grey30',linetype='dashed',alpha=1/4) +
-  geom_line(data=hzp,aes(x=time,y=hazard),linetype='twodash',color='grey15') +
-  # actual hazards
-  geom_line() + geom_point() +
-  scale_y_continuous(labels = percent_format(scale = 100),limits = c(0,1)) +
-  labs(x=NULL,y='(Smoothed) hazard probability') 
+p5 <- ggplot(data=haz_year, aes(x=last_eha, y=hazard)) +
+  geom_ribbon(aes(ymin=ci_lo, ymax=ci_hi), color='grey30', linetype='dashed', alpha=1/4) +
+  geom_line(color='grey30') +
+  geom_point(aes(size=at_risk)) +
+  scale_size_continuous(range=c(1,5), guide="none") +
+  geom_text(aes(label=at_risk), vjust=-2, size=3, color="grey10", family="serif") +
+  scale_y_continuous(labels=percent_format(scale=100), limits=c(0,1)) +
+  labs(x=NULL, y='(Wilson CI) hazard probability')
 # Survivals
 p6 <- ggplot(data=hazarddata,aes(time,estimate)) +
   geom_ribbon(aes(ymin=conf.low,ymax=conf.high),color='grey30',linetype='dashed',alpha=1/4) +
-  geom_line() + geom_point(size=2) +
+  geom_line(color = 'grey30') + 
+  geom_point(aes(size = n.risk)) + 
+  scale_size_continuous(range = c(1, 5), guide = "none") +
+  geom_text(aes(label = n.risk), vjust=-3, size=3, color = "grey20", family = "serif") +
   scale_y_continuous(labels = percent_format(scale = 100),limits = c(0,1)) +
-  labs(x='Years',y='Survival probability') 
+  labs(x='Years of activity',y='Survival probability') 
 
 left <- ggarrange(p1,p2,p3,labels=LETTERS[1:3],nrow=3,ncol=1)
 right <- ggarrange(p4,p5,p6,labels=LETTERS[4:6],nrow=3,ncol=1)
@@ -1028,27 +1067,23 @@ group_vars <- c("cohort",
                 "leningrad","moscow","multicity")
 
 group_levels_list <- list(
-  rev(levels(periodical_year$cohort)),
-  rev(levels(periodical_year$politics)), rev(levels(periodical_year$minorities)),
-  rev(levels(periodical_year$religion)), rev(levels(periodical_year$music)),
-  rev(levels(periodical_year$editors_cat))[c(2:4,1)],
-  rev(levels(periodical_year$women)), rev(levels(periodical_year$jews)),
-  rev(levels(periodical_year$nonrussians)), rev(levels(periodical_year$prev_samizdat)),
-  rev(levels(periodical_year$leningrad)), rev(levels(periodical_year$moscow)),
-  rev(levels(periodical_year$multicity))
+  rev(levels(periodical_year_1986$cohort)),
+  rev(levels(periodical_year_1986$politics)), rev(levels(periodical_year_1986$minorities)),
+  rev(levels(periodical_year_1986$religion)), rev(levels(periodical_year_1986$music)),
+  rev(levels(periodical_year_1986$editors_cat))[c(2:4,1)],
+  rev(levels(periodical_year_1986$women)), rev(levels(periodical_year_1986$jews)),
+  rev(levels(periodical_year_1986$nonrussians)), rev(levels(periodical_year_1986$prev_samizdat)),
+  rev(levels(periodical_year_1986$leningrad)), rev(levels(periodical_year_1986$moscow)),
+  rev(levels(periodical_year_1986$multicity))
 )
 color_palettes <- rep('Blues',13)
 
 # Loop through group variables to fit models and generate plots
 plots <- list()
 for (i in seq_along(group_vars)) {
-  if(group_vars[i] %in% c("editors_cat","women","jews","nonrussians","prev_samizdat")){ # for the curve of number of participants, don't use imputed values
-    hazarddata <- fit_survival_model(group_vars[i],periodical_year[!is.na(end) & !is.na(participants)])
-  }else{
-    hazarddata <- fit_survival_model(group_vars[i],periodical_year[!is.na(end)])
-  }
+  hazarddata <- fit_survival_model(group_vars[i],periodical_year_1986)
   plots[[i]] <- generate_plot(hazarddata, group_levels_list[[i]], color_palettes[i],
-                              xlabel = ifelse(i %in% 9:13, 'Years', ''),
+                              xlabel = ifelse(i %in% 9:13, 'Years of activity', ''),
                               ylabel = ifelse(i %in% c(1,6,11), 'Survival probability', ''))
 }
 
@@ -1061,7 +1096,8 @@ dev.off()
 ################################################################################
 
 # Remove unnecessary objects
-rm(list=setdiff(ls(), c("periodicals_details","periodicals","periodical_year",
+rm(list=setdiff(ls(), c("periodicals_details","periodicals",
+                        "periodical_year_whole","periodical_year_1986","periodical_year_1990",
                         "cities","journal_participants","repression",
                         "participants","bip_graph","journal_graph")))
 

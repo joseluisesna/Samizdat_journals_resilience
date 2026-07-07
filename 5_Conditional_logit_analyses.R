@@ -13,7 +13,6 @@ library(geosphere) # for geographic distances
 library(survival) # for conditional logit models
 library(mclogit)
 library(lme4) # for multi-level version
-library(brms) # for Bayesian estimation
 library(sjPlot) # for model visualization
 library(ggpubr) # for plotting reasons
 
@@ -178,8 +177,19 @@ moves[,table(table(participant))] # Mostly one move per participant
 # ============================================
 
 # Prepare active journals per year
-periodical_year <- periodical_year[, .(id, start, last)]
-periodical_year[is.na(last), last := start] # when end missing, consider they lasted one year
+periodicals_all <- copy(periodicals)
+periodicals_all[is.na(end), `:=`(
+  end     = start + 1L, # wehn end missing, consider they lasted 1 year
+  closing     = 1L
+)]
+
+periodical_year <- as.data.table(
+  survSplit(data  = periodicals_all,
+            cut   = 1955:periodicals_all[, max(end, na.rm = TRUE)],
+            start = 'onset', end = 'end', event = 'closing')
+)
+
+periodical_year <- periodical_year[, .(id, start, end)]
 periodical_year[,start := NULL]
 setnames(periodical_year, c("journal", "year"))
 
