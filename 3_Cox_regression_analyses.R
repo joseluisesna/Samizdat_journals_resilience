@@ -1041,7 +1041,7 @@ b_t   <- coef(models_extra$cox1)['perestroika_t']
 V_per <- vcov(models_extra$cox1)[c('perestroika1','perestroika_t'),
                                  c('perestroika1','perestroika_t')]
 
-t_seq  <- seq(1, max(periodical_year$last_eha, na.rm = TRUE), length.out = 300)
+t_seq  <- seq(1, max(periodical_year$last_eha, na.rm = TRUE), length.out = 1000)
 log_t  <- log(t_seq)
 lc     <- b_per + b_t * log_t
 grad   <- cbind(1, log_t)
@@ -1050,44 +1050,27 @@ se_lc  <- sqrt(rowSums((grad %*% V_per) * grad))
 df_per <- data.table(t = t_seq, hr = exp(lc),
                      lo = exp(lc - 1.96 * se_lc),
                      hi = exp(lc + 1.96 * se_lc))
+df_per[, sig := lo > 1]
 
-p_perestroika <- ggplot(df_per, aes(x = t, y = hr)) +
+p_perestroika <- ggplot(df_per, aes(x = t, y = hr, fill = sig, color = sig)) +
   geom_hline(yintercept = 1, linetype = 'dashed', color = 'red3') +
-  geom_ribbon(aes(ymin = lo, ymax = hi), fill = 'grey70', alpha = 0.4,
-              color = 'grey40', linetype = 'dashed') +
+  geom_ribbon(aes(ymin = lo, ymax = hi), alpha = 0.4, linetype = 'dashed') +
   geom_line() +
   scale_y_log10() +
+  scale_color_manual(values = c(`TRUE` = 'darkgreen', `FALSE` = 'chocolate4'),
+                     labels = c(`TRUE` = 'Significant (CI > 1)', `FALSE` = 'Not significant'),
+                     name = NULL) +
+  scale_fill_manual(values = c(`TRUE` = 'forestgreen', `FALSE` = 'chocolate'),
+                    labels = c(`TRUE` = 'Significant (CI > 1)', `FALSE` = 'Not significant'),
+                    name = NULL) +
   labs(x = 'Years of activity', y = 'Hazard ratio (Perestroika vs. pre-1986)',
-       caption = 'Log scale. Shaded band: 95% CI (delta method).')
-
-# Marginal effect plot: Perestroika × journal age interaction (cox2)
-# No perestroika main effect; log-HR at journal age a = β · log(a + 1)
-b_pja  <- coef(models_extra$cox2)['perestroika_journal_age']
-se_pja <- sqrt(vcov(models_extra$cox2)['perestroika_journal_age', 'perestroika_journal_age'])
-
-a_seq  <- seq(0, max(periodical_year$journal_age, na.rm = TRUE), length.out = 300)
-log_a  <- log(a_seq + 1)
-lc2    <- b_pja * log_a
-se_lc2 <- abs(log_a) * se_pja
-
-df_pja <- data.table(a = a_seq, hr = exp(lc2),
-                     lo = exp(lc2 - 1.96 * se_lc2),
-                     hi = exp(lc2 + 1.96 * se_lc2))
-
-p_perestroika2 <- ggplot(df_pja, aes(x = a, y = hr)) +
-  geom_hline(yintercept = 1, linetype = 'dashed', color = 'red3') +
-  geom_ribbon(aes(ymin = lo, ymax = hi), fill = 'grey70', alpha = 0.4,
-              color = 'grey40', linetype = 'dashed') +
-  geom_line() +
-  scale_y_log10() +
-  labs(x = 'Journal age (years)', y = '',
-       caption = 'Log scale. Shaded band: 95% CI.')
+       caption = 'Log scale. Shaded band: 95% CI (delta method)') +
+  theme(legend.position = c(0.15,0.85))
 
 tiff(filename = "figures/Fig9.tiff",
-     width = 22, height = 10, units = "cm",
+     width = 14, height = 10, units = "cm",
      compression = "lzw", bg = "white", res = 1000)
-ggarrange(p_perestroika, p_perestroika2, ncol = 2,
-          labels=LETTERS[1:2])
+p_perestroika
 dev.off()
 
 ################################################################################
