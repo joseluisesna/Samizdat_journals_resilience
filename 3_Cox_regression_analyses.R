@@ -1034,6 +1034,10 @@ for (i in transform) { print(cox.zph(models_extra$cox2, transform = i)) }
 check_collinearity(models_extra$cox1)
 check_collinearity(models_extra$cox2)
 
+################################################################################
+
+# MARGINAL EFFECTS ----
+
 # Marginal effect plot: Perestroika × process-time interaction (cox1)
 # Combined log-HR of perestroika at years-of-activity t: β1 + β2·log(t)
 b_per <- coef(models_extra$cox1)['perestroika1']
@@ -1041,31 +1045,46 @@ b_t   <- coef(models_extra$cox1)['perestroika_t']
 V_per <- vcov(models_extra$cox1)[c('perestroika1','perestroika_t'),
                                  c('perestroika1','perestroika_t')]
 
-t_seq  <- seq(1, max(periodical_year$last_eha, na.rm = TRUE), length.out = 1000)
+observed <- periodical_year_1990[last_90 %in% 1986:1990]$last_eha
+
+# smooth curve
+t_seq  <- seq(1, max(observed), length.out = 1000)
 log_t  <- log(t_seq)
 lc     <- b_per + b_t * log_t
 grad   <- cbind(1, log_t)
 se_lc  <- sqrt(rowSums((grad %*% V_per) * grad))
-
 df_per <- data.table(t = t_seq, hr = exp(lc),
                      lo = exp(lc - 1.96 * se_lc),
                      hi = exp(lc + 1.96 * se_lc))
 df_per[, sig := lo > 1]
 
+# integer years only, for the points
+t_int  <- 1:max(observed)
+log_ti <- log(t_int)
+lc_i   <- b_per + b_t * log_ti
+grad_i <- cbind(1, log_ti)
+se_i   <- sqrt(rowSums((grad_i %*% V_per) * grad_i))
+df_int <- data.table(t = t_int, hr = exp(lc_i),
+                     lo = exp(lc_i - 1.96 * se_i),
+                     hi = exp(lc_i + 1.96 * se_i))
+df_int[, sig := lo > 1]
+
 p_perestroika <- ggplot(df_per, aes(x = t, y = hr, fill = sig, color = sig)) +
   geom_hline(yintercept = 1, linetype = 'dashed', color = 'red3') +
   geom_ribbon(aes(ymin = lo, ymax = hi), alpha = 0.4, linetype = 'dashed') +
   geom_line() +
+  geom_point(data = df_int, aes(x = t, y = hr, color = sig),
+             inherit.aes = FALSE, size = 1.8) +
   scale_y_log10() +
   scale_color_manual(values = c(`TRUE` = 'darkgreen', `FALSE` = 'chocolate4'),
-                     labels = c(`TRUE` = 'Significant (CI > 1)', `FALSE` = 'Not significant'),
+                     labels = c(`TRUE` = 'Significant', `FALSE` = 'Not significant'),
                      name = NULL) +
   scale_fill_manual(values = c(`TRUE` = 'forestgreen', `FALSE` = 'chocolate'),
-                    labels = c(`TRUE` = 'Significant (CI > 1)', `FALSE` = 'Not significant'),
+                    labels = c(`TRUE` = 'Significant', `FALSE` = 'Not significant'),
                     name = NULL) +
   labs(x = 'Years of activity', y = 'Hazard ratio (Perestroika vs. pre-1986)',
        caption = 'Log scale. Shaded band: 95% CI (delta method)') +
-  theme(legend.position = c(0.15,0.85))
+  theme(legend.position = c(0.15, 0.85))
 
 tiff(filename = "figures/Fig9.tiff",
      width = 14, height = 10, units = "cm",
