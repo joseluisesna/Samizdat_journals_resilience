@@ -9,7 +9,8 @@
 theme_paper <- theme_classic() +
   theme(
     text = element_text(family = "serif"),
-    plot.subtitle = element_text(hjust = 0.5)
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    plot.subtitle = element_text(face = "bold.italic", hjust = 0.5)
   )
 
 ################################################################################

@@ -53,9 +53,9 @@ periodical_year <- periodical_year %>%
     closing = as.integer(as.logical(closing)),
     cessation = as.factor(closing),
     # Time periods as factors (one cohort needs interaction with time)
-    earlyjournals = if_else(start %in% 1956:1968, 1, 0),
-    midjournals   = if_else(start %in% 1969:1979, 1, 0),
-    latejournals  = if_else(start %in% 1980:1986, 1, 0),
+    earlyjournals = if_else(start %in% 1956:1966, 1, 0),
+    midjournals   = if_else(start %in% 1967:1976, 1, 0),
+    latejournals  = if_else(start %in% 1977:1986, 1, 0),
     # Separate categories
     editors_34 = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5  = if_else(editors_cat == '5+ editors',  1, 0),
@@ -67,9 +67,9 @@ periodicals <- periodicals %>%
   mutate(
     yearsactive_sqrt := datawizard::standardize(sqrt(yearsactive)), # the square root (there are zeroes in this variable)
     yearsactive_log := datawizard::standardize(log(yearsactive + 1)),
-    earlyjournals = if_else(start %in% 1956:1968, 1, 0),
-    midjournals = if_else(start %in% 1969:1979, 1, 0),
-    latejournals = if_else(start %in% 1980:1986, 1, 0),
+    earlyjournals = if_else(start %in% 1956:1966, 1, 0),
+    midjournals = if_else(start %in% 1967:1976, 1, 0),
+    latejournals = if_else(start %in% 1977:1986, 1, 0),
     # Separate categories
     editors_34 = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5 = if_else(editors_cat == '5+ editors', 1, 0),
@@ -97,7 +97,6 @@ periodical_year <- periodical_year %>%
     # Logarithm of time
     last_eha_log = log(last_eha), # log transformation
     # Time interaction terms
-    earlyjournals_t = earlyjournals * last_eha_log,
     editors_5_t = editors_5 * last_eha_log,
     editors_unk_t = editors_unk * last_eha_log,
   )
@@ -136,7 +135,7 @@ p1 <- ggstatsplot::ggcorrmat(
 
 # Add labels
 lbs <- c('Years of activity (ln)',
-         'Created in 1956-1968','Created in 1969-1979','Created in 1980-1986',
+         'Created in 1956-1966','Created in 1967-1976','Created in 1977-1986',
          'Leningrad','Moscow','Several locations',
          'Rights/Politics','Minorities','Religion/Philosophy','Music',
          'Number of editors (ln)',
@@ -179,7 +178,7 @@ p2 <- ggstatsplot::ggcorrmat(
 
 # Add labels
 lbs <- c('Journal discontinuation',
-         'Created in 1956-1968','Created in 1969-1979','Created in 1980-1986',
+         'Created in 1956-1966','Created in 1967-1976','Created in 1977-1986',
          'Leningrad','Moscow','Several locations',
          'Rights/Politics','Minorities','Religion/Philosophy','Music',
          'Number of editors (ln)', 
@@ -198,8 +197,7 @@ p2 <- p2 + theme(legend.position = c(0.15,0.75),
 tiff(filename="figures/Fig6.tiff",
      width=40, height=20,units="cm", 
      compression="lzw",bg="white",res=1000)
-ggarrange(p1,p2,ncol = 2,
-          labels=LETTERS[1:2])
+ggarrange(p1,p2,ncol = 2)
 dev.off()
 
 # Do we have enough cases per variable (adequate sample size)?
@@ -230,7 +228,7 @@ build_cox_formula <- function(...) {
   formula(str_glue("Surv(onset_eha, last_eha, closing) ~ {paste(vars, collapse = ' + ')}")) 
 }
 
-time_vars <- c("earlyjournals", "earlyjournals_t", "latejournals")
+time_vars <- c("midjournals", "latejournals")
 repression_vars <- c("repression_log")
 location_vars <- c("leningrad",'moscow','multicity')
 subject_vars <- c("politics", "minorities", "religion", "music")
@@ -313,7 +311,7 @@ check_coxme_random <- function(model_obj, model_name = "Model") {
   par(mfrow = c(1, 3))
   qqnorm(re_journ,    main = "Random Effects: Journal");  qqline(re_journ,    col = "red")
   qqnorm(re_year,     main = "Random Effects: Year");     qqline(re_year,     col = "red")
-  qqnorm(re_republic, main = "Random Effects: Geography"); qqline(re_republic, col = "red")
+  qqnorm(re_republic, main = "Random Effects: Country"); qqline(re_republic, col = "red")
   dev.off()
   
   # 4. Build data frames for ggplot2 dotplots
@@ -353,7 +351,7 @@ check_coxme_random <- function(model_obj, model_name = "Model") {
   p3 <- ggplot(df_republic, aes(x = value, y = id)) +
     geom_point(size = 2) +
     geom_vline(xintercept = 0, col = "red", lty = 2, lwd = 0.5) +
-    labs(title = "Geography Effects", x = "Random Effect", y = NULL) +
+    labs(title = "Country Effects", x = "Random Effect", y = NULL) +
     theme_paper
   
   # 10. Combine all three panels and export
@@ -380,7 +378,7 @@ for (m_name in selected_models) {
 # SEE RESIDUALS FOR EFFECT THAT NEEDS TIME-INTERACTIONS ----
 
 # Function to create plot
-create_time_interaction_plot <- function(data = fit_ident, raw = raw, ref_lines = ref_lines, title = expression(bold('Title'))) {
+create_time_interaction_plot <- function(data = fit_ident, raw = raw, ref_lines = ref_lines, title = 'Plot title') {
   plot <- ggplot(data, aes(x = t, y = fit)) +
     geom_jitter(data = raw, aes(x = time, y = y), shape = 'O', alpha = 0.75, width = .05) +
     geom_ribbon(aes(ymin = lwr, ymax = upr), fill = "grey", alpha = .5, col = "grey40", lty = 2) +
@@ -388,42 +386,19 @@ create_time_interaction_plot <- function(data = fit_ident, raw = raw, ref_lines 
     geom_hline(data = ref_lines, aes(yintercept = yintercept, linetype = label, color = label)) +
     scale_linetype_manual(values = c("Null effect" = "dashed", "Estimated effect" = "solid")) +
     scale_color_manual(values = c("Null effect" = "red","Estimated effect" = "blue")) +
-    labs(subtitle= title, x="Years of activity", y="Smoothed scaled Schoenfeld residuals", 
-         linetype = NULL, color = NULL)
+    labs(x="Years of activity", y="Smoothed scaled Schoenfeld residuals", 
+         title = title, linetype = NULL, color = NULL)
   return(plot)
 }
 
-# (1) Journals created in 1956-68
-model <- coxme(
-  build_cox_formula(time_vars[-2], repression_vars, location_vars, subject_vars,
-                    editors_var, composition_vars,
-                    '(1|id)','(1|last_86)','(1|republic)'),
-  data = periodical_year,ties = 'efron')
-
-ph_ident <- cox.zph(model, transform = "identity")[1] # behaviour across time      
-(raw <- data.table(time = ph_ident$time, y = as.vector(ph_ident$y))) # raw points
-
-fit_ident <- lm(ph_ident$y ~ ns(ph_ident$x, df = 2)) # use natural splines to smooth out the residuals
-fit_ident <- predict.lm(fit_ident, interval = "confidence")
-fit_ident <- as.data.frame(fit_ident) %>% mutate(t = ph_ident$x)
-
-ref_lines <- data.table(
-  yintercept = c(0, coef(model)['earlyjournals']),
-  label = c("Null effect", "Estimated effect")
-)
-# Visualization
-time_int <- list()
-time_int[[1]] <- create_time_interaction_plot(fit_ident,raw,ref_lines, 
-                                              title = expression(bold('Created in 1956-68')))
-
-# (2) Journals with 5+ editors
+# (1) Journals with 5+ editors
 model <- coxme(
   build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
                     editors_var[-3], composition_vars,
                     '(1|id)','(1|last_86)','(1|republic)'),
   data = periodical_year,ties = 'efron')
 
-ph_ident <- cox.zph(model, transform = "identity")[13] # behaviour across time      
+ph_ident <- cox.zph(model, transform = "identity")[12] # behaviour across time      
 (raw <- data.table(time = ph_ident$time, y = as.vector(ph_ident$y))) # raw points
 
 fit_ident <- lm(ph_ident$y ~ ns(ph_ident$x, df = 2)) # use natural splines to smooth out the residuals
@@ -435,17 +410,18 @@ ref_lines <- data.table(
   label = c("Null effect", "Estimated effect")
 )
 # Visualization
-time_int[[2]] <- create_time_interaction_plot(fit_ident,raw,ref_lines, 
-                                              title = expression(bold('5+ editors')))
+time_int <- list()
+time_int[[1]] <- create_time_interaction_plot(fit_ident,raw,ref_lines, 
+                                              title = '5+ editors')
 
-# (3) Journals with unknown number of editors
+# (2) Journals with unknown number of editors
 model <- coxme(
   build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
                     editors_var[-5], composition_vars,
                     '(1|id)','(1|last_86)','(1|republic)'),
   data = periodical_year,ties = 'efron')
 
-ph_ident <- cox.zph(model, transform = "identity")[15] # behaviour across time      
+ph_ident <- cox.zph(model, transform = "identity")[14] # behaviour across time      
 (raw <- data.table(time = ph_ident$time, y = as.vector(ph_ident$y))) # raw points
 
 fit_ident <- lm(ph_ident$y ~ ns(ph_ident$x, df = 2)) # use natural splines to smooth out the residuals
@@ -457,18 +433,17 @@ ref_lines <- data.table(
   label = c("Null effect", "Estimated effect")
 )
 # Visualization
-time_int[[3]] <- create_time_interaction_plot(fit_ident,raw,ref_lines, 
-                                              title = expression(bold('Unknown editors')))
+time_int[[2]] <- create_time_interaction_plot(fit_ident,raw,ref_lines, 
+                                              title = 'Unknown number of editors')
 
 # Customize plots
 time_int[[2]] <- time_int[[2]] + labs(y = "") 
-time_int[[3]] <- time_int[[3]] + labs(y = "") 
 
 tiff(filename="figures/Fig7.tiff",
-     width=22, height=14,units="cm",
+     width=16, height=14,units="cm",
      compression="lzw",bg="white",res=1000)
-ggarrange(plotlist = time_int, nrow = 1, ncol = 3,
-          labels=LETTERS[1:3],common.legend = TRUE)
+ggarrange(plotlist = time_int, nrow = 1, ncol = 2,
+          common.legend = TRUE)
 dev.off()
 
 ###############################################################################
@@ -496,7 +471,7 @@ performance((miss_model2))
 ################################################################################
 
 # Coefficient labels shared across all sensitivity and Bayesian sections
-coeff_names <- c('Created in 1956-1968','Created in 1956-1968 x ln(t)','Created in 1980-1986',
+coeff_names <- c('Created in 1966-1976','Created in 1977-1986',
                  'Number of convictions (ln)',
                  'Leningrad','Moscow','Several locations',
                  'Rights/Politics','Minorities','Religion/Philosophy','Music',
@@ -534,7 +509,7 @@ imp <- mice(py_df, m = 50, method = meth,
 mi_models_re <- lapply(1:imp$m, function(i) {
   coxme(
     Surv(onset_eha, last_eha, closing) ~
-      earlyjournals + earlyjournals_t + latejournals +
+      midjournals + latejournals +
       repression_log +
       leningrad + moscow + multicity +
       politics + minorities + religion + music +
@@ -569,7 +544,7 @@ print(summary_mi_re)
 # Complete-case coxme for comparison (same random effects specification)
 cc_model <- coxme(
   Surv(onset_eha, last_eha, closing) ~
-    earlyjournals + earlyjournals_t + latejournals +
+    midjournals + latejournals +
     repression_log +
     leningrad + moscow + multicity +
     politics + minorities + religion + music +
@@ -583,29 +558,28 @@ cc_coefs <- coef(cc_model); cc_se <- sqrt(diag(vcov(cc_model)))
 
 # Map R coefficient names → human-readable labels (same as coeff_names, excluding editors_unk)
 term_map <- c(
-  "earlyjournals"               = coeff_names[1],
-  "earlyjournals_t"             = coeff_names[2],
-  "latejournals"                = coeff_names[3],
-  "repression_log"              = coeff_names[4],
-  "leningradLeningrad"          = coeff_names[5],
-  "moscowMoscow"                = coeff_names[6],
-  "multicitySeveral locations"  = coeff_names[7],
-  "politicsRights/Politics"     = coeff_names[8],
-  "minoritiesMinorities"        = coeff_names[9],
-  "religionReligion/Philosophy" = coeff_names[10],
-  "musicMusic"                  = coeff_names[11],
-  "editors_34"                  = coeff_names[12],
-  "editors_5"                   = coeff_names[13],
-  "editors_5_t"                 = coeff_names[14],
-  # coeff_names[15] = 'Unknown number of editors' excluded (zero variance after MI)
-  # coeff_names[16] = 'Unknown number of editors x ln(t)' excluded (zero variance after MI)
-  "womenWomen"                  = coeff_names[17],
-  "jewsJews"                    = coeff_names[18],
-  "nonrussiansNon-russians"     = coeff_names[19],
-  "prev_samizdatPrior samizdat" = coeff_names[20]
+  "midjournals"                 = coeff_names[1],
+  "latejournals"                = coeff_names[2],
+  "repression_log"              = coeff_names[3],
+  "leningradLeningrad"          = coeff_names[4],
+  "moscowMoscow"                = coeff_names[5],
+  "multicitySeveral locations"  = coeff_names[6],
+  "politicsRights/Politics"     = coeff_names[7],
+  "minoritiesMinorities"        = coeff_names[8],
+  "religionReligion/Philosophy" = coeff_names[9],
+  "musicMusic"                  = coeff_names[10],
+  "editors_34"                  = coeff_names[11],
+  "editors_5"                   = coeff_names[12],
+  "editors_5_t"                 = coeff_names[13],
+  # coeff_names[14] = 'Unknown number of editors' excluded (zero variance after MI)
+  # coeff_names[15] = 'Unknown number of editors x ln(t)' excluded (zero variance after MI)
+  "womenWomen"                  = coeff_names[16],
+  "jewsJews"                    = coeff_names[17],
+  "nonrussiansNon-russians"     = coeff_names[18],
+  "prev_samizdatPrior samizdat" = coeff_names[19]
 )
 
-label_order <- coeff_names[c(1:14,17:20)]  # same order as main model, without editors_unk
+label_order <- coeff_names[c(1:13,16:19)]  # same order as main model, without editors_unk
 
 # Build comparison data (both 95% outer and 90% inner CIs)
 mi_est <- summary_mi_re %>%
@@ -643,15 +617,12 @@ p_mi <- ggplot(compare_est, aes(x = hr, y = label, color = model, shape = model)
                                 "Complete case"       = "grey60")) +
   scale_shape_manual(values  = c("Multiple imputation" = 16,   # filled circle
                                  "Complete case"       = 1)) +  # empty circle
-  labs(x = "Hazard ratio (90% and 95% CI)", y = NULL, color = NULL, shape = NULL) +
+  labs(
+    title = "Hazard ratios: multiple imputation vs. complete-case analysis",
+    subtitle = "Sensitivity check for missing editor-count data",
+    x = "Hazard ratio (90% and 95% CI)", y = NULL, color = NULL, shape = NULL) +
   theme_paper +
   theme(legend.position = "top")
-
-tiff(filename = "figures/Fig_sensitivity_mult_imputation.tiff",
-     width = 18, height = 18, units = "cm",
-     compression = "lzw", bg = "white", res = 1000)
-print(p_mi)
-dev.off()
 
 ################################################################################
 
@@ -678,8 +649,8 @@ periodical_year_full <- periodical_year_full %>%
     onset_eha        = as.numeric(onset - start) + 1,
     last_eha         = as.numeric(last_86  - start) + 1,
     closing          = as.integer(as.logical(closing)),
-    earlyjournals    = if_else(start %in% 1956:1968, 1, 0),
-    latejournals     = if_else(start %in% 1980:1986, 1, 0),
+    midjournals      = if_else(start %in% 1967:1976, 1, 0),
+    latejournals     = if_else(start %in% 1977:1986, 1, 0),
     editors_34       = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5        = if_else(editors_cat == '5+ editors',  1, 0),
     editors_unk      = if_else(editors_cat == 'Unknown',     1, 0)
@@ -688,7 +659,6 @@ periodical_year_full <- periodical_year_full %>%
   left_join(repression, by = c('last_86' = 'year')) %>%
   mutate(
     last_eha_log     = log(last_eha),
-    earlyjournals_t  = earlyjournals  * last_eha_log,
     editors_5_t      = editors_5 * last_eha_log,
     editors_unk_t    = editors_unk * last_eha_log
   )
@@ -715,8 +685,8 @@ periodical_year_short <- periodical_year_short %>%
     onset_eha        = as.numeric(onset - start) + 1,
     last_eha         = as.numeric(last_86 - start) + 1,
     closing          = as.integer(as.logical(closing)),
-    earlyjournals    = if_else(start %in% 1956:1968, 1, 0),
-    latejournals     = if_else(start %in% 1980:1986, 1, 0),
+    midjournals      = if_else(start %in% 1967:1976, 1, 0),
+    latejournals     = if_else(start %in% 1977:1986, 1, 0),
     editors_34       = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5        = if_else(editors_cat == '5+ editors',  1, 0),
     editors_unk      = if_else(editors_cat == 'Unknown',     1, 0)
@@ -725,7 +695,6 @@ periodical_year_short <- periodical_year_short %>%
   left_join(repression, by = c('last_86' = 'year')) %>%
   mutate(
     last_eha_log     = log(last_eha),
-    earlyjournals_t  = earlyjournals  * last_eha_log,
     editors_5_t      = editors_5 * last_eha_log,
     editors_unk_t    = editors_unk * last_eha_log
   )
@@ -735,9 +704,9 @@ periodical_year_short[, republic := sub("\\|.*", "", country)]
 
 # Step 5: fit coxme on all three datasets
 cens_datasets <- list(
-  "Excluded (original)"               = periodical_year,
-  "Closed after 1 year (pessimistic)" = periodical_year_short,
-  "Survived to 1986 (optimistic)"     = periodical_year_full
+  "Excluded (original)" = periodical_year,
+  "Closed after 1 year" = periodical_year_short,
+  "Survived to 1986"    = periodical_year_full
 )
 
 cens_models <- lapply(cens_datasets, function(d) {
@@ -769,9 +738,9 @@ cens_est <- mapply(function(mod, lbl) {
 # term_map used above excludes editors_unk (zero variance after MI);
 # coxme models include it, so extend the map and label order here
 term_map_full  <- c(term_map,
-                    "editors_unk" = coeff_names[15],
-                    'editors_unk_t' = coeff_names[16])
-label_order_full <- coeff_names  # all 20 labels, editors_unk included
+                    "editors_unk" = coeff_names[14],
+                    'editors_unk_t' = coeff_names[15])
+label_order_full <- coeff_names  # all 19 labels, editors_unk included
 
 cens_est <- bind_rows(cens_est) %>%
   mutate(
@@ -788,21 +757,43 @@ p_cens <- ggplot(cens_est, aes(x = hr, y = label, color = model, shape = model))
                   position = position_dodge(width = 0.5),
                   linewidth = 2, alpha = 3/4) +
   scale_x_log10() +
-  scale_color_manual(values = c("Excluded (original)"               = "grey10",
-                                "Closed after 1 year (pessimistic)" = "grey50",
-                                "Survived to 1986 (optimistic)"     = "grey80")) +
-  scale_shape_manual(values  = c("Excluded (original)"               = 16,
-                                 "Closed after 1 year (pessimistic)" = 17,
-                                 "Survived to 1986 (optimistic)"     = 15)) +
-  labs(x = "Hazard ratio (90% and 95% CI)", y = NULL, color = NULL, shape = NULL) +
+  scale_color_manual(values = c("Excluded (original)" = "grey10",
+                                "Closed after 1 year" = "grey50",
+                                "Survived to 1986" = "grey80")) +
+  scale_shape_manual(values  = c("Excluded (original)" = 16,
+                                 "Closed after 1 year" = 17,
+                                 "Survived to 1986" = 15)) +
+  labs(
+    title = "Hazard ratios under alternative censoring assumptions",
+    subtitle = "Sensitivity check for journals with missing end dates",
+    x = "Hazard ratio (90% and 95% CI)", y = NULL, color = NULL, shape = NULL) +
   theme_paper +
   theme(legend.position = "top")
 
-tiff(filename = "figures/Fig_sensitivity_cens.tiff",
-     width = 18, height = 18, units = "cm",
+tiff(filename = "figures/Fig_sensitivity.tiff",
+     width = 33, height = 16, units = "cm",
      compression = "lzw", bg = "white", res = 1000)
-print(p_cens)
+ggarrange(p_mi,p_cens, nrow = 1, ncol = 2,
+          common.legend = FALSE)
 dev.off()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 ################################################################################
 
@@ -810,7 +801,7 @@ dev.off()
 
 # Onset and last by calendar year
 periodical_year[, onset_cal       := onset - 1955]
-periodical_year[, last_cal        := last_86  - 1955]
+periodical_year[, last_cal        := last_86 - 1955]
 # Age of the journal
 periodical_year[, journal_age     := last_86 - start] # time-varying: age of journal in each year
 periodical_year[, journal_age_log := log(journal_age + 1)]  # log(age + 1) to handle zeros
@@ -942,7 +933,7 @@ p_haz_year <- p_haz_year +
     data = period_avg,
     aes(x = xmid, y = 0.99, label = label),
     inherit.aes = FALSE,
-    color = "grey10", size = 3, family = "serif", fontface = "italic"
+    color = "grey10", size = 3, family = "serif", fontface = "bold.italic"
   )
 
 tiff(filename = "figures/Fig8.tiff",
@@ -978,8 +969,8 @@ periodical_year_1990 <- periodical_year_1990 %>%
     last_cal         = last_90 - 1955, 
     closing          = as.integer(as.logical(closing)),
     # Covariates
-    earlyjournals    = if_else(start %in% 1956:1968, 1, 0),
-    latejournals     = if_else(start %in% 1980:1986, 1, 0),
+    midjournals    = if_else(start %in% 1967:1976, 1, 0),
+    latejournals     = if_else(start %in% 1977:1986, 1, 0),
     editors_34       = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5        = if_else(editors_cat == '5+ editors',  1, 0),
     editors_unk      = if_else(editors_cat == 'Unknown',     1, 0),
@@ -993,7 +984,6 @@ periodical_year_1990 <- periodical_year_1990 %>%
   mutate(
     # Interactions for standard model
     last_eha_log     = log(last_eha),
-    earlyjournals_t  = earlyjournals  * last_eha_log,
     editors_5_t      = editors_5 * last_eha_log,
     editors_unk_t    = editors_unk * last_eha_log,
     perestroika_t    = as.numeric(perestroika == '1') * last_eha_log,

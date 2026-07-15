@@ -102,10 +102,9 @@ periodicals[multicity == 'Several locations',sum(str_detect(city,'Moscow'))] # 1
 periodicals[,range(start)] # 1956-1986
 hist(periodicals[,start], breaks = 31)
 
-periodicals[,table(cut(start, c(min(periodicals$start, na.rm = TRUE) - 1, 1968, 1979,
-                              max(periodicals$start, na.rm = TRUE)),
+periodicals[,table(cut(start, c(min(periodicals$start, na.rm = TRUE) - 1, 1966, 1976),
                        right = TRUE), useNA = 'always')]
-# 50 journals created between 1956-68, 140 between 1969-79, and 114 between 1980-86
+# 43 journals created between 1956-66, 83 between 1967-76, and 178 between 1977-86
 
 # When where these journals closed?
 nrow(periodicals[is.na(end)]) # 43 is not stated when they finished
@@ -113,8 +112,8 @@ periodicals[,range(end,na.rm=TRUE)] # 1956-2013
 hist(periodicals[,end], breaks = 31)
 # More details
 periodicals[,table(cut(end, c(min(periodicals$end, na.rm = TRUE) - 1, 1986, 1990,
-                        max(periodicals$end, na.rm = TRUE)),
-                 right = TRUE), useNA = 'always')]
+                              max(periodicals$end, na.rm = TRUE)),
+                       right = TRUE), useNA = 'always')]
 # 209 closed up to 1986, 38 journals closed between 1987-90, and 14 after 1990
 # 43 journals are missing the end date
 
@@ -240,8 +239,8 @@ periodicals[,mean(yearsactive, na.rm=TRUE)] # 3.18 years on average
 periodicals[,median(yearsactive, na.rm=TRUE)] # median 1 year
 
 # 2) Cohort by year of creation 1956-1968, 1969-1979, 1980-1986
-periodicals[,cohort := cut(start,c(1955,1968,1979,1986), right=TRUE)]
-periodicals[,cohort := factor(cohort, labels=c('1956-1968','1969-1979','1980-1986'))]
+periodicals[,cohort := cut(start,c(1955,1966,1976,1986), right=TRUE)]
+periodicals[,cohort := factor(cohort, labels=c('1956-1966','1967-1976','1977-1986'))]
 periodicals[,table(cohort, useNA='always')]
 
 # 3) Indicators for Leningrad and Moscow (the main epicenters of dissidence), plus multicity
@@ -989,7 +988,7 @@ p3 <- ggplot(data=periodical_year_whole,
   geom_histogram(binwidth = 1,color='black') +
   scale_fill_manual(values = brewer.pal(3,"Greys")[c(1,3)]) +
   labs(x='Calendar time',y='Active periodicals',fill=NULL) +
-  theme(legend.position = c(0.8,0.6))
+  theme(legend.position = c(0.8,0.8))
 # Risk set evolution
 p4 <- ggplot(data=hazarddata,aes(time,n.risk)) +
   geom_col(color='grey20',fill='grey75') +
@@ -1046,9 +1045,9 @@ generate_plot <- function(hazarddata, group_levels, color_palette, xlabel = "", 
   plot <- ggplot(data = hazarddata, aes(time, estimate, color = strata, linetype = strata)) +
     geom_line() +
     scale_y_continuous(labels = percent_format(scale = 100),limits = c(0,1)) +
-    
     scale_linetype_manual(values = c(rep('solid',3),'dashed')) +
-    
+    geom_point(aes(size=n.risk)) +
+    scale_size_continuous(range=c(1,5), guide="none") +
     scale_color_manual(values = rev(RColorBrewer::brewer.pal(length(group_levels) + 1, color_palette)[-1])) +
     labs(x = xlabel, y = ylabel, color = '', linetype = '') +
     theme(legend.position = c(0.65, 0.8))
@@ -1062,19 +1061,19 @@ generate_plot <- function(hazarddata, group_levels, color_palette, xlabel = "", 
 # Survival analysis parameters
 # Variables of interest
 group_vars <- c("cohort",
+                "leningrad","moscow","multicity",
                 "politics","minorities","religion","music",
-                "editors_cat", "women","jews","nonrussians", "prev_samizdat",
-                "leningrad","moscow","multicity")
+                "editors_cat", "women","jews","nonrussians", "prev_samizdat")
 
 group_levels_list <- list(
   rev(levels(periodical_year_1986$cohort)),
+  rev(levels(periodical_year_1986$leningrad)), rev(levels(periodical_year_1986$moscow)),
+  rev(levels(periodical_year_1986$multicity)),
   rev(levels(periodical_year_1986$politics)), rev(levels(periodical_year_1986$minorities)),
   rev(levels(periodical_year_1986$religion)), rev(levels(periodical_year_1986$music)),
   rev(levels(periodical_year_1986$editors_cat))[c(2:4,1)],
   rev(levels(periodical_year_1986$women)), rev(levels(periodical_year_1986$jews)),
-  rev(levels(periodical_year_1986$nonrussians)), rev(levels(periodical_year_1986$prev_samizdat)),
-  rev(levels(periodical_year_1986$leningrad)), rev(levels(periodical_year_1986$moscow)),
-  rev(levels(periodical_year_1986$multicity))
+  rev(levels(periodical_year_1986$nonrussians)), rev(levels(periodical_year_1986$prev_samizdat))
 )
 color_palettes <- rep('Blues',13)
 
