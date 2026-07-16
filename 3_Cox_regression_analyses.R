@@ -777,24 +777,6 @@ ggarrange(p_mi,p_cens, nrow = 1, ncol = 2,
           common.legend = FALSE)
 dev.off()
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ################################################################################
 
 # COX REGRESSION (CALENDAR TIME, UP TO 1986) ----
