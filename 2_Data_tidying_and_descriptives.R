@@ -2,7 +2,7 @@
 ## SAMIZDAT PROJECT
 ## (2) DATA TIDYING AND DESCRIPTIVES
 ## R script written by Jose Luis Estevez (University of Helsinki)
-## Date: Sep 17th, 2025
+## Date: Jul 10th, 2026
 ################################################################################
 
 # R PACKAGES REQUIRED
@@ -1010,7 +1010,7 @@ p6 <- ggplot(data=hazarddata,aes(time,estimate)) +
   scale_size_continuous(range = c(1, 5), guide = "none") +
   geom_text(aes(label = n.risk), vjust=-3, size=3, color = "grey20", family = "serif") +
   scale_y_continuous(labels = percent_format(scale = 100),limits = c(0,1)) +
-  labs(x='Years of activity',y='Survival probability') 
+  labs(x='Journal age (in years)',y='Survival probability') 
 
 left <- ggarrange(p1,p2,p3,labels=LETTERS[1:3],nrow=3,ncol=1)
 right <- ggarrange(p4,p5,p6,labels=LETTERS[4:6],nrow=3,ncol=1)
@@ -1082,12 +1082,12 @@ plots <- list()
 for (i in seq_along(group_vars)) {
   hazarddata <- fit_survival_model(group_vars[i],periodical_year_1986)
   plots[[i]] <- generate_plot(hazarddata, group_levels_list[[i]], color_palettes[i],
-                              xlabel = ifelse(i %in% 9:13, 'Years of activity', ''),
+                              xlabel = ifelse(i %in% 9:13, 'Journal age (in years)', ''),
                               ylabel = ifelse(i %in% c(1,6,11), 'Survival probability', ''))
 }
 
 # Visualize
-tiff(filename = "figures/Fig5.tiff", width = 30, height = 20, units = "cm", 
+tiff(filename = "figures/Fig_kaplan_meier_curves.tiff", width = 30, height = 20, units = "cm", 
      compression = "lzw", bg = "white", res = 1000)
 ggarrange(plotlist = plots, labels = LETTERS[1:length(plots)],nrow=3,ncol=5)
 dev.off()

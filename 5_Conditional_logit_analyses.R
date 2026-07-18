@@ -2,7 +2,7 @@
 ## SAMIZDAT PROJECT
 ## (5) CONDITIONAL LOGIT MODELS
 ## R script written by Jose Luis Estevez (University of Helsinki)
-## Date: Dec 18th, 2025
+## Date: Jul 18th, 2026
 ################################################################################
 
 # R PACKAGES REQUIRED
@@ -559,7 +559,7 @@ lbs <- c("Journal choice", "Distance in km (ln)",
          "Rights/Politics", "Minorities", "Religion/Philosophy", "Music",
          "Between Rights/Politics", "Between Religion/Philosophy", "Between Music")
 
-tiff(filename="figures/Fig12.tiff",
+tiff(filename="figures/Fig_bivariate_table_discrete_choice.tiff",
      width=20, height=20,units="cm", 
      compression="lzw",bg="white",res=1000)
 p1 + theme(legend.position = c(0.15,0.75),
