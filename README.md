@@ -4,7 +4,7 @@
 [![Research Council of Finland funding](https://img.shields.io/badge/funding-Research_Council_of_Finland-green)](https://research.fi/en/results/funding/81442)
 
 This repository contains the data and code to replicate the results of the article:
-- Estévez, J. L., & Sgourev, S. V. (in prep) 'Relational Strategies of Resilience: Underground Journals in the Soviet Union (1956-1990)'.
+- Estévez, J. L., & Sgourev, S. V. (in prep) 'Relational Strategies, Tensions, and Resilience: Underground Journals in the Soviet Union (1956-1990)'.
 
 ## Purpose of the repository
 
@@ -81,7 +81,7 @@ This research received support from the Research Council of Finland (AKA) (grant
 
 ## Citation
 
-- Estévez, J. L., & Sgourev, S. V. (in prep) 'Relational Strategies of Resilience: Underground Journals in the Soviet Union (1956-1990)'.
+- Estévez, J. L., & Sgourev, S. V. (in prep) 'Relational Strategies, Tensions, and Resilience: Underground Journals in the Soviet Union (1956-1990)'.
 
 ## Contact information
 
