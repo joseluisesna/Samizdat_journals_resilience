@@ -13,7 +13,7 @@ It contains the complete dataset and the R code used for all analyses presented 
 
 ## Software requirements
 
-The R code in this repository reproduces the data scraping, descriptive statistics, and final analyses (specifically the Cox regression models, ERGMs, and discrete-choice models).
+The R code in this repository reproduces the data scraping, descriptive statistics, and final analyses (specifically the Exponential Random Graph Models (ERGMs), Cox survival models, and discrete-choice models).
 The analysis was conducted using R version 4.5.2 in RStudio 2026.05.0. 
 The following R packages (with their respective versions) were used:
 - [rvest]() (1.0.5)
@@ -55,7 +55,7 @@ The following R packages (with their respective versions) were used:
 
 ## File list
 
-The repository includes four R scripts, one Stata script, and a data folder:
+The repository includes six R scripts and a data folder:
 - [0_Samizdat_theme.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/0_Samizdat_theme.R)
 - [1_Data_retrieval.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/1_Data_retrieval.R)
 - [2_Data_tidying_and_descriptives.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/2_Data_tidying_and_descriptives.R)
