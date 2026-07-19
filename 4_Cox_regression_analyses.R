@@ -976,7 +976,7 @@ plot_df <- bind_rows(
   build_model_df(models_interact$cox2, model_labels["cox2"])
 )
 
-p_interaction <- ggplot(plot_df, aes(x = city, y = HR, fill = prev_samizdat)) +
+ggplot(plot_df, aes(x = city, y = HR, fill = prev_samizdat)) +
   geom_col(position = position_dodge(width = 0.75), width = 0.65, color = 'grey10') +
   geom_errorbar(aes(ymin = conf.low, ymax = conf.high),
                 position = position_dodge(width = 0.75), width = 0.15, na.rm = TRUE) +
@@ -986,8 +986,20 @@ p_interaction <- ggplot(plot_df, aes(x = city, y = HR, fill = prev_samizdat)) +
   labs(x = NULL, y = "Hazard ratio (95% CI)") +
   theme(legend.position = "top")
 
+# Both models yield same results, so we can display only one
+plot_df <- as.data.table(plot_df)
+
+p_interaction <- ggplot(plot_df[model == 'Age scale'], aes(x = city, y = HR, fill = prev_samizdat)) +
+  geom_col(position = position_dodge(width = 0.75), width = 0.65, color = 'grey10') +
+  geom_errorbar(aes(ymin = conf.low, ymax = conf.high),
+                position = position_dodge(width = 0.75), width = 0.15, na.rm = TRUE) +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "red") +
+  scale_fill_manual(values = c("grey90", "grey50"), name = NULL) +
+  labs(x = NULL, y = "Hazard ratio (95% CI)") +
+  theme(legend.position = "top")
+
 tiff(filename = "figures/Fig7.tiff",
-     width = 15, height = 12, units = "cm",
+     width = 14, height = 10, units = "cm",
      compression = "lzw", bg = "white", res = 1000)
 p_interaction
 dev.off()
