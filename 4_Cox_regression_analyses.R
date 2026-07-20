@@ -290,6 +290,19 @@ for (i in (transform)) { print(cox.zph(models$cox8, transform = i)) }
 check_collinearity(models$cox8) # low correlation
 check_model(models$cox8,residual_type = 'normal')
 
+# The last two values do not show... let's do this manually
+frm <- as.formula(models$cox8$formulaList[[1]])  
+mf  <- model.frame(frm, data = periodical_year)
+mm  <- model.matrix(frm, data = mf)
+qr(mm)$rank
+ncol(mm)
+
+mm_df <- as.data.frame(mm)
+mm_df <- mm_df[, colnames(mm_df) != "(Intercept)", drop = FALSE]
+
+proxy_fit <- lm(rnorm(nrow(mm_df)) ~ ., data = mm_df)
+check_collinearity(proxy_fit)
+
 # Inspect random effects
 # Function to check random effects
 check_coxme_random <- function(model_obj, model_name = "Model") {
