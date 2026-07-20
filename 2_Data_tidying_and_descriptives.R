@@ -86,6 +86,10 @@ periodicals[, table(city, useNA = 'always')]
 # Missing location is especially prevalent in Lithuania
 periodicals[city == '(Location unknown)',table(country)] 
 
+# This is for using country centroids
+periodicals[city == '(Location unknown)' & country == 'Lithuania', city := 's.l. (Lithuania)']
+periodicals[city == '(Location unknown)' & country == 'Ukraine', city := 's.l. (Ukraine)']
+
 # 24 journals with known multiple places
 periodicals[str_detect(city,'\\|'),.(id,title,country,city)]
 # Let's mark these as multi-location
