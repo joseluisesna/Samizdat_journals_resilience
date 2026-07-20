@@ -71,24 +71,14 @@ periodicals[,end := as.integer(end)]
 # For country and city, if 'unknown' or '', use "Missing" instead
 periodicals[country %in% c('','unknown'),.(id,title,country,city)]
 periodicals[country %in% c('','unknown'),country := '(Location unknown)']
-periodicals[city %in% c('','unknown'),.(id,title,country,city)]
-periodicals[city %in% c('','unknown'),city := '(Location unknown)']
+periodicals[city %in% c('','s.l.','unknown'),.(id,title,country,city)]
+periodicals[city %in% c('','s.l.','unknown'),city := '(Location unknown)']
 # There are an additional 29 cases that read s.l. "sine loco"
 periodicals[str_detect(city,'s.l.'),.(id,title,country,city)]
 periodicals[,sineloco := ifelse(str_detect(city,'s.l.'),'Sine loco','Known city')]
-# Replace s.l. segments with "Missing" in pipe-separated city strings
-periodicals[, city := sapply(str_split(city, "\\|"), function(parts) {
-  parts <- str_trim(parts)
-  parts[str_detect(parts, 's\\.l\\.')] <- "(Location unknown)"
-  paste(parts, collapse = "|")
-})]
 periodicals[, table(city, useNA = 'always')]
 # Missing location is especially prevalent in Lithuania
-periodicals[city == '(Location unknown)',table(country)] 
-
-# This is for using country centroids
-periodicals[city == '(Location unknown)' & country == 'Lithuania', city := 's.l. (Lithuania)']
-periodicals[city == '(Location unknown)' & country == 'Ukraine', city := 's.l. (Ukraine)']
+periodicals[str_detect(city,'s.l.|unknown'),table(country)] 
 
 # 24 journals with known multiple places
 periodicals[str_detect(city,'\\|'),.(id,title,country,city)]
