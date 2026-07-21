@@ -2,7 +2,7 @@
 ## SAMIZDAT PROJECT
 ## (5) CONDITIONAL LOGIT MODELS
 ## R script written by Jose Luis Estevez (University of Helsinki)
-## Date: Jul 18th, 2026
+## Date: Jul 21st, 2026
 ################################################################################
 
 # R PACKAGES REQUIRED
@@ -15,6 +15,7 @@ library(mclogit)
 library(lme4) # for multi-level version
 library(sjPlot) # for model visualization
 library(ggpubr) # for plotting reasons
+library(MuMIn) # for marginal R-squares
 
 # Clean the environment
 rm(list = ls())
@@ -669,6 +670,11 @@ sjPlot::tab_model(models_mclogit,
                   show.se=TRUE,show.ci=FALSE,digits=2,
                   dv.labels=lbs_datasets)
 
+# Information for the table of results
+lapply(models_mclogit, summary)
+sapply(models_mclogit, AIC)
+sapply(models_mclogit, BIC)
+
 ################################################################################
 
 # ============================================
@@ -714,5 +720,9 @@ for (cs_name in names(all_choice_sets)) {
 sjPlot::tab_model(ml_models,
                   show.se=TRUE,show.ci=FALSE,digits=2,
                   dv.labels=lbs_datasets)
+
+# Information for the table of results
+lapply(ml_models, summary)
+lapply(ml_models, MuMIn::r.squaredGLMM) # marginal R-square
 
 ################################################################################
