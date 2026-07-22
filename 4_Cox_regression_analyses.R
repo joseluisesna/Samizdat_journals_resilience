@@ -139,8 +139,8 @@ lbs <- c('Journal age (in years) (ln)',
          'Leningrad','Moscow','Several locations',
          'Rights/Politics','Minorities','Religion/Philosophy','Music',
          'Number of editors (ln)',
-         'Women editors','Jewish editors','Other minority editors',
-         'Previous samizdat participant')
+         'Female editors','Jewish editors','Non-Russian editors',
+         'Prior samizdat participant')
 
 # Customization
 p1 <- p1 + theme(legend.position = c(0.15,0.75),
@@ -182,8 +182,8 @@ lbs <- c('Journal discontinuation',
          'Leningrad','Moscow','Several locations',
          'Rights/Politics','Minorities','Religion/Philosophy','Music',
          'Number of editors (ln)', 
-         'Women editors','Jewish editors','Other minority editors',
-         'Previous samizdat participant',
+         'Female editors','Jewish editors','Non-Russian editors',
+         'Prior samizdat participant',
          'Number of convictions (ln)')
 
 # Customization
@@ -488,10 +488,10 @@ coeff_names <- c('Created in 1966-1976','Created in 1977-1986',
                  'Number of convictions (ln)',
                  'Leningrad','Moscow','Several locations',
                  'Rights/Politics','Minorities','Religion/Philosophy','Music',
-                 '3-4 editors','5+ editors','5+ editors x ln(t)', 
-                 'Unknown number of editors', 'Unknown number of editors x ln(t)',
-                 'Women editors','Jewish editors','Other minority editors',
-                 'Previous samizdat participant')
+                 '3-4 editors','5+ editors','5+ editors x Journal age (ln)', 
+                 'Unknown number of editors', 'Unknown number of editors x Journal age (ln)',
+                 'Female editors','Jewish editors','Non-Russian editors',
+                 'Prior samizdat participant')
 
 ################################################################################
 
@@ -784,7 +784,7 @@ p_cens <- ggplot(cens_est, aes(x = hr, y = label, color = model, shape = model))
   theme(legend.position = "top")
 
 tiff(filename = "figures/Fig_sensitivity.tiff",
-     width = 33, height = 16, units = "cm",
+     width = 35, height = 18, units = "cm",
      compression = "lzw", bg = "white", res = 1000)
 ggarrange(p_mi,p_cens, nrow = 1, ncol = 2,
           common.legend = FALSE)
@@ -861,7 +861,7 @@ check_collinearity(models_cal$cox8)
 
 ################################################################################
 
-# INTERACTION PREVIOUS SAMIZDAT EXPERIENCE X LOCATION (MOSCOW AND LENINGRAD) ----
+# INTERACTION PRIOR SAMIZDAT EXPERIENCE X LOCATION (MOSCOW AND LENINGRAD) ----
 
 # Extra models
 models_interact <- list(
