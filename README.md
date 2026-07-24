@@ -55,13 +55,14 @@ The following R packages (with their respective versions) were used:
 
 ## File list
 
-The repository includes six R scripts and a data folder:
+The repository includes seven R scripts and a data folder:
 - [0_Samizdat_theme.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/0_Samizdat_theme.R)
 - [1_Data_retrieval.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/1_Data_retrieval.R)
 - [2_Data_tidying_and_descriptives.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/2_Data_tidying_and_descriptives.R)
 - [3_ERGM_analyses.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/3_ERGM_analyses.R)
 - [4_Cox_regression_analyses.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/4_Cox_regression_analyses.R)
 - [5_Conditional_logit_analyses.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/5_Conditional_logit_analyses.R)
+- [6_Cox_with_ecological_controls.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/6_Cox_with_ecological_controls.R)
 
 ## Instructions for use
 
