@@ -52,6 +52,7 @@ The following R packages (with their respective versions) were used:
 - [ergMargins]() (1.6.1)
 - [mclogit]() (0.9.15)
 - [lme4]() (2.0-1)
+- [MASS]() (7.3-65)
 
 ## File list
 
