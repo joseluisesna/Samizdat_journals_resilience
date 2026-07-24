@@ -123,7 +123,7 @@ ggplot(topics_wide[end %in% 1956:1990],
   scale_size_continuous(range = c(1, 5), guide = "none") +
   geom_text(aes(label = N), vjust = -2, size = 2, color = "grey10", family = "serif") +
   scale_y_continuous(limits = c(0, 2.5)) +
-  labs(x = NULL, y = 'Pluralism norm')
+  labs(x = NULL, y = 'Pluralism index score')
 
 # Pluralism norm in main cities
 p2 <- ggplot(topics_wide_city[end %in% 1956:1990 & main_city %in% c('Leningrad','Moscow','Novosibirsk')],
@@ -151,7 +151,7 @@ p2 <- ggplot(topics_wide_city[end %in% 1956:1990 & main_city %in% c('Leningrad',
   geom_text(aes(label = N_city), vjust = -3, size = 1.5, color = "grey10", family = "serif") +
   facet_wrap(~main_city, nrow = 3) +
   scale_y_continuous(limits = c(0, 5.5)) +
-  labs(x = 'Calendar time', y = 'Pluralism norm')
+  labs(x = 'Calendar time', y = 'Pluralism index score')
 
 # Export plots
 tiff(filename="figures/Fig_pluralism.tiff",
@@ -408,16 +408,16 @@ models <- list(
   cox2 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, topics_vars,
                       editors_var, composition_vars, 
+                      'active_journals_city_log','pluralism_norm_city_bc', 'pluralism_norm_city_bc_t',
+                      '(1|id)','(1|last_86)','(1|republic)'),
+    data = periodical_year,ties = 'efron'),
+  cox3 = coxme(
+    build_cox_formula(time_vars, repression_vars, location_vars, topics_vars,
+                      editors_var, composition_vars, 
                       'perestroika','perestroika_t',
                       'active_journals_city_log',
                       '(1|id)','(1|last_90)','(1|republic)'),
     data = periodical_year_1990,ties = 'efron'),
-  cox3 = coxme(
-    build_cox_formula(time_vars, repression_vars, location_vars, topics_vars,
-                      editors_var, composition_vars, 
-                      'active_journals_city_log','pluralism_norm_city_bc', 'pluralism_norm_city_bc_t',
-                      '(1|id)','(1|last_86)','(1|republic)'),
-    data = periodical_year,ties = 'efron'),
   cox4 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, topics_vars,
                       editors_var, composition_vars,
@@ -502,6 +502,7 @@ ggplot(df_per, aes(x = t, y = hr, fill = sig, color = sig)) +
   scale_fill_manual(values = c(`TRUE` = 'forestgreen', `FALSE` = 'chocolate'),
                     labels = c(`TRUE` = 'Significant', `FALSE` = 'Not significant'),
                     name = NULL) +
+  scale_y_continuous(limits = c(0.75, 2)) +
   labs(x = 'Journal age (in years)', y = 'Hazard ratio',
        caption = 'Log scale. Shaded band: 95% CI (delta method)') +
   theme(legend.position = c(0.15, 0.85))
