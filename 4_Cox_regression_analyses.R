@@ -56,7 +56,7 @@ periodical_year <- periodical_year %>%
     earlyjournals = if_else(start %in% 1956:1966, 1, 0),
     midjournals   = if_else(start %in% 1967:1976, 1, 0),
     latejournals  = if_else(start %in% 1977:1986, 1, 0),
-    editors_log_z = datawizard::standardize(log(editors)),
+    editors_log   = log(editors),
     # Separate categories
     editors_34 = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5  = if_else(editors_cat == '5+ editors',  1, 0),
@@ -149,7 +149,7 @@ datasummary_skim(periodical_year[,.(onset_eha,cessation,
                                     cohort,repression,repression_log,
                                     leningrad,moscow,multicity,
                                     politics,minorities,religion,music,
-                                    editors,editors_log_z,editors_cat,
+                                    editors,editors_log,editors_cat,
                                     women,jews,nonrussians,prev_samizdat)])
 
 # Bivariate descriptive
@@ -159,7 +159,7 @@ p2 <- ggstatsplot::ggcorrmat(
                   earlyjournals,midjournals,latejournals,
                   leningrad,moscow,multicity,
                   politics,minorities,religion,music,
-                  editors_log_z,
+                  editors_log,
                   women,jews,nonrussians,prev_samizdat,
                   repression_log) %>%
     mutate(across(everything(), as.numeric)) %>%
@@ -253,7 +253,7 @@ models <- list(
     data = periodical_year,ties = 'efron'),
   cox6 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      'editors_log_z',
+                      'log(editors)',
                       '(1|id)','(1|last_86)','(1|republic)'),
     data = periodical_year,ties = 'efron'),
   cox7 = coxme(
@@ -764,7 +764,6 @@ periodical_year_full <- periodical_year_full %>%
     closing          = as.integer(as.logical(closing)),
     midjournals      = if_else(start %in% 1967:1976, 1, 0),
     latejournals     = if_else(start %in% 1977:1986, 1, 0),
-    editors_log_z    = datawizard::standardize(log(editors)),
     editors_34       = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5        = if_else(editors_cat == '5+ editors',  1, 0),
     editors_unk      = if_else(editors_cat == 'Unknown',     1, 0)
@@ -800,7 +799,6 @@ periodical_year_short <- periodical_year_short %>%
     closing          = as.integer(as.logical(closing)),
     midjournals      = if_else(start %in% 1967:1976, 1, 0),
     latejournals     = if_else(start %in% 1977:1986, 1, 0),
-    editors_log_z    = datawizard::standardize(log(editors)),
     editors_34       = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5        = if_else(editors_cat == '5+ editors',  1, 0),
     editors_unk      = if_else(editors_cat == 'Unknown',     1, 0)
@@ -933,7 +931,7 @@ models_cal <- list(
   cox4 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars,              
                                      '(1|id)','(1|republic)'),
                data = periodical_year, ties = 'efron'),
-  cox5 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars, 'editors_log_z',
+  cox5 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars, 'log(editors)',
                                      '(1|id)','(1|republic)'),
                data = periodical_year, ties = 'efron'),
   cox6 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars, editors_vars_cal,  
@@ -1226,9 +1224,8 @@ periodical_year_1990 <- periodical_year_1990 %>%
     last_cal         = last_90 - 1955, 
     closing          = as.integer(as.logical(closing)),
     # Covariates
-    midjournals    = if_else(start %in% 1967:1976, 1, 0),
+    midjournals      = if_else(start %in% 1967:1976, 1, 0),
     latejournals     = if_else(start %in% 1977:1986, 1, 0),
-    editors_log_z    = datawizard::standardize(log(editors)),
     editors_34       = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5        = if_else(editors_cat == '5+ editors',  1, 0),
     editors_unk      = if_else(editors_cat == 'Unknown',     1, 0),
