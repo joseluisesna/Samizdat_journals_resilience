@@ -177,7 +177,8 @@ periodical_year <- periodical_year %>%
     earlyjournals = if_else(start %in% 1956:1966, 1, 0),
     midjournals   = if_else(start %in% 1967:1976, 1, 0),
     latejournals  = if_else(start %in% 1977:1986, 1, 0),
-    # Separate categories
+    editors_log   = log(editors),
+        # Separate categories
     editors_34 = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5  = if_else(editors_cat == '5+ editors',  1, 0),
     editors_unk = if_else(editors_cat == 'Unknown', 1, 0)
@@ -196,14 +197,6 @@ periodicals <- periodicals %>%
     editors_5 = if_else(editors_cat == '5+ editors', 1, 0),
     editors_unk = if_else(editors_cat == 'Unknown', 1, 0)
   )
-
-# Numeric covariates (participants/editors): standardized based on person-level dataset
-periodicals <- periodicals %>%
-  # logged and standardized
-  mutate(participants_log = datawizard::standardize(log(participants)),
-         editors_log = datawizard::standardize(log(editors))) 
-periodical_year <- left_join(periodical_year,
-                             periodicals[,.(id,participants_log,editors_log)],by='id')
 
 # Add repression data 
 repression[,repression := article_70 + article_190]
@@ -284,7 +277,6 @@ periodical_year_1990 <- periodical_year_1990 %>%
     # Perestroika effect
     perestroika      = factor(ifelse(last_90 >= 1986, 1, 0))
   ) %>%
-  left_join(periodicals[, .(id, editors_log, participants_log)], by = 'id') %>%
   left_join(repression, by = c('last_90' = 'year')) %>%
   mutate(
     # Interactions for standard model

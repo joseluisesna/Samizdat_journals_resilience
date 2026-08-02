@@ -2,7 +2,7 @@
 ## SAMIZDAT PROJECT
 ## (4) COX REGRESSION ANALYSES
 ## R script written by Jose Luis Estevez (University of Helsinki)
-## Date: Jul 17th, 2026
+## Date: Jul 30th, 2026
 ################################################################################
 
 # R PACKAGES REQUIRED
@@ -56,6 +56,7 @@ periodical_year <- periodical_year %>%
     earlyjournals = if_else(start %in% 1956:1966, 1, 0),
     midjournals   = if_else(start %in% 1967:1976, 1, 0),
     latejournals  = if_else(start %in% 1977:1986, 1, 0),
+    editors_log_z = datawizard::standardize(log(editors)),
     # Separate categories
     editors_34 = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5  = if_else(editors_cat == '5+ editors',  1, 0),
@@ -70,19 +71,12 @@ periodicals <- periodicals %>%
     earlyjournals = if_else(start %in% 1956:1966, 1, 0),
     midjournals = if_else(start %in% 1967:1976, 1, 0),
     latejournals = if_else(start %in% 1977:1986, 1, 0),
+    editors_log   = log(editors),
     # Separate categories
     editors_34 = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5 = if_else(editors_cat == '5+ editors', 1, 0),
     editors_unk = if_else(editors_cat == 'Unknown', 1, 0)
   )
-
-# Numeric covariates (participants/editors): standardized based on person-level dataset
-periodicals <- periodicals %>%
-  # logged and standardized
-  mutate(participants_log = datawizard::standardize(log(participants)),
-         editors_log = datawizard::standardize(log(editors))) 
-periodical_year <- left_join(periodical_year,
-                             periodicals[,.(id,participants_log,editors_log)],by='id')
 
 # Add repression data 
 repression[,repression := article_70 + article_190]
@@ -98,7 +92,7 @@ periodical_year <- periodical_year %>%
     last_eha_log = log(last_eha), # log transformation
     # Time interaction terms
     editors_5_t = editors_5 * last_eha_log,
-    editors_unk_t = editors_unk * last_eha_log,
+    editors_unk_t = editors_unk * last_eha_log
   )
 
 # Soviet republic: first segment of the country field (e.g. "Russia|Moscow" → "Russia")
@@ -155,7 +149,7 @@ datasummary_skim(periodical_year[,.(onset_eha,cessation,
                                     cohort,repression,repression_log,
                                     leningrad,moscow,multicity,
                                     politics,minorities,religion,music,
-                                    editors,editors_log,editors_cat,
+                                    editors,editors_log_z,editors_cat,
                                     women,jews,nonrussians,prev_samizdat)])
 
 # Bivariate descriptive
@@ -165,7 +159,7 @@ p2 <- ggstatsplot::ggcorrmat(
                   earlyjournals,midjournals,latejournals,
                   leningrad,moscow,multicity,
                   politics,minorities,religion,music,
-                  editors_log,
+                  editors_log_z,
                   women,jews,nonrussians,prev_samizdat,
                   repression_log) %>%
     mutate(across(everything(), as.numeric)) %>%
@@ -232,7 +226,7 @@ time_vars <- c("midjournals", "latejournals")
 repression_vars <- c("repression_log")
 location_vars <- c("leningrad",'moscow','multicity')
 subject_vars <- c("politics", "minorities", "religion", "music")
-editors_var <- c("editors_34", "editors_5", "editors_5_t", "editors_unk", "editors_unk_t")
+editors_vars <- c("editors_34", "editors_5", "editors_5_t", "editors_unk", "editors_unk_t")
 composition_vars <- c("women", "jews", "nonrussians","prev_samizdat")
 
 # Fit models ----
@@ -259,17 +253,17 @@ models <- list(
     data = periodical_year,ties = 'efron'),
   cox6 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      'editors_log',
+                      'editors_log_z',
                       '(1|id)','(1|last_86)','(1|republic)'),
     data = periodical_year,ties = 'efron'),
   cox7 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      editors_var,
+                      editors_vars,
                       '(1|id)','(1|last_86)','(1|republic)'),
     data = periodical_year,ties = 'efron'),
   cox8 = coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      editors_var, composition_vars,
+                      editors_vars, composition_vars,
                       '(1|id)','(1|last_86)','(1|republic)'),
     data = periodical_year,ties = 'efron')
 )
@@ -407,7 +401,7 @@ create_time_interaction_plot <- function(data = fit_ident, raw = raw, ref_lines 
 # (1) Journals with 5+ editors
 model <- coxme(
   build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                    editors_var[-3], composition_vars,
+                    editors_vars[-3], composition_vars,
                     '(1|id)','(1|last_86)','(1|republic)'),
   data = periodical_year,ties = 'efron')
 
@@ -430,7 +424,7 @@ time_int[[1]] <- create_time_interaction_plot(fit_ident,raw,ref_lines,
 # (2) Journals with unknown number of editors
 model <- coxme(
   build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                    editors_var[-5], composition_vars,
+                    editors_vars[-5], composition_vars,
                     '(1|id)','(1|last_86)','(1|republic)'),
   data = periodical_year,ties = 'efron')
 
@@ -458,6 +452,112 @@ tiff(filename="figures/Fig6.tiff",
 ggarrange(plotlist = time_int, nrow = 1, ncol = 2,
           common.legend = TRUE)
 dev.off()
+
+###############################################################################
+
+# ALTERNATIVE SPECIFICATIONS FOR NUMBER OF EDITORS ----
+
+# A lagged version of the time varying version of editor count
+setorder(periodical_year, id, last_86)
+# Flag each journal's first observed year -- no earlier year exists to lag from
+periodical_year[, first_year := last_86 == min(last_86), by = id]
+# Lag editors_time_varying by one year within each journal
+periodical_year[, editors_time_varying_lag1 :=
+                  shift(editors_time_varying, n = 1L, type = "lag"), by = id]
+# For the first observation, we use editors at start
+periodical_year[first_year == TRUE & !is.na(editors),
+                editors_time_varying_lag1 := editors_at_start]
+
+# Create categorical versions 
+periodical_year[,editors_at_start_cat := cut(editors_at_start,c(0,2,4,periodical_year[,max(editors_at_start,na.rm=TRUE)]),right=TRUE)]
+periodical_year[is.na(editors_at_start_cat), editors_at_start_cat := 'Unknown']
+periodical_year[,editors_at_start_cat := factor(editors_at_start_cat,labels=c('1-2 editors','3-4 editors',
+                                                                                                '5+ editors','Unknown'))]
+
+periodical_year[,editors_time_varying_cat := cut(editors_time_varying,c(0,2,4,periodical_year[,max(editors_time_varying,na.rm=TRUE)]),right=TRUE)]
+periodical_year[is.na(editors_time_varying_cat), editors_time_varying_cat := 'Unknown']
+periodical_year[,editors_time_varying_cat := factor(editors_time_varying_cat,labels=c('1-2 editors','3-4 editors',
+                                                                                                '5+ editors','Unknown'))]
+
+periodical_year[,editors_time_varying_lag1_cat := cut(editors_time_varying_lag1,c(0,2,4,periodical_year[,max(editors_time_varying_lag1,na.rm=TRUE)]),right=TRUE)]
+periodical_year[is.na(editors_time_varying_lag1_cat), editors_time_varying_lag1_cat := 'Unknown']
+periodical_year[,editors_time_varying_lag1_cat := factor(editors_time_varying_lag1_cat,labels=c('1-2 editors','3-4 editors',
+                                                                                         '5+ editors','Unknown'))]
+
+# Create binary/factor variables and time interactions
+periodical_year <- periodical_year %>%
+  mutate(
+    editors_at_start_34 = if_else(editors_at_start_cat == '3-4 editors', 1, 0),
+    editors_at_start_5  = if_else(editors_at_start_cat == '5+ editors',  1, 0),
+    editors_time_varying_34 = if_else(editors_time_varying_cat == '3-4 editors', 1, 0),
+    editors_time_varying_5  = if_else(editors_time_varying_cat == '5+ editors',  1, 0),
+    editors_time_varying_lag1_34 = if_else(editors_time_varying_lag1_cat == '3-4 editors', 1, 0),
+    editors_time_varying_lag1_5  = if_else(editors_time_varying_lag1_cat == '5+ editors',  1, 0),
+    editors_at_start_5_t = editors_at_start_5 * last_eha_log,
+    editors_time_varying_5_t = editors_time_varying_5 * last_eha_log,
+    editors_time_varying_lag1_5_t = editors_time_varying_lag1_5 * last_eha_log,
+  )
+
+editors_at_start_vars <- c("editors_at_start_34", "editors_at_start_5", "editors_at_start_5_t", 
+                           "editors_unk", "editors_unk_t")
+editors_time_varying_vars <- c("editors_time_varying_34", "editors_time_varying_5", "editors_time_varying_5_t", 
+                           "editors_unk", "editors_unk_t")
+editors_time_varying_lag1_vars <- c("editors_time_varying_lag1_34", "editors_time_varying_lag1_5", "editors_time_varying_lag1_5_t", 
+                           "editors_unk", "editors_unk_t")
+
+# Fit models ----
+models_eds <- list(
+  cox1 = coxme(
+    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
+                      'log(editors)', composition_vars,
+                      '(1|id)','(1|last_86)','(1|republic)'),
+    data = periodical_year,ties = 'efron'),
+  # Alternatives
+  cox2 = coxme(
+    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
+                      'log(editors_at_start)', composition_vars,
+                      '(1|id)','(1|last_86)','(1|republic)'),
+    data = periodical_year,ties = 'efron'),
+  cox3 = coxme(
+    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
+                      'log(editors_time_varying)', composition_vars,
+                      '(1|id)','(1|last_86)','(1|republic)'),
+    data = periodical_year,ties = 'efron'),
+  cox4 = coxme(
+    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
+                      'log(editors_time_varying_lag1)', composition_vars,
+                      '(1|id)','(1|last_86)','(1|republic)'),
+    data = periodical_year,ties = 'efron'),
+  # Total editors
+  cox5 = coxme(
+    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
+                      editors_vars, composition_vars,
+                      '(1|id)','(1|last_86)','(1|republic)'),
+    data = periodical_year,ties = 'efron'),
+  # Alternatives
+  cox6 = coxme(
+    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
+                      editors_at_start_vars, composition_vars,
+                      '(1|id)','(1|last_86)','(1|republic)'),
+    data = periodical_year,ties = 'efron'),
+  cox7 = coxme(
+    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
+                      editors_time_varying_vars, composition_vars,
+                      '(1|id)','(1|last_86)','(1|republic)'),
+    data = periodical_year,ties = 'efron'),
+  cox8 = coxme(
+    build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
+                      editors_time_varying_lag1_vars, composition_vars,
+                      '(1|id)','(1|last_86)','(1|republic)'),
+    data = periodical_year,ties = 'efron')
+)
+
+# Visualize results
+sjPlot::tab_model(models_eds,show.se=TRUE,show.ci=FALSE,digits=2,
+                  dv.labels=paste('Model',c(1:8),sep=' '))
+
+# GOF indicators
+lapply(models_eds,performance)
 
 ###############################################################################
 
@@ -664,11 +764,11 @@ periodical_year_full <- periodical_year_full %>%
     closing          = as.integer(as.logical(closing)),
     midjournals      = if_else(start %in% 1967:1976, 1, 0),
     latejournals     = if_else(start %in% 1977:1986, 1, 0),
+    editors_log_z    = datawizard::standardize(log(editors)),
     editors_34       = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5        = if_else(editors_cat == '5+ editors',  1, 0),
     editors_unk      = if_else(editors_cat == 'Unknown',     1, 0)
   ) %>%
-  left_join(periodicals[, .(id, editors_log, participants_log)], by = 'id') %>%
   left_join(repression, by = c('last_86' = 'year')) %>%
   mutate(
     last_eha_log     = log(last_eha),
@@ -700,11 +800,11 @@ periodical_year_short <- periodical_year_short %>%
     closing          = as.integer(as.logical(closing)),
     midjournals      = if_else(start %in% 1967:1976, 1, 0),
     latejournals     = if_else(start %in% 1977:1986, 1, 0),
+    editors_log_z    = datawizard::standardize(log(editors)),
     editors_34       = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5        = if_else(editors_cat == '5+ editors',  1, 0),
     editors_unk      = if_else(editors_cat == 'Unknown',     1, 0)
   ) %>%
-  left_join(periodicals[, .(id, editors_log, participants_log)], by = 'id') %>%
   left_join(repression, by = c('last_86' = 'year')) %>%
   mutate(
     last_eha_log     = log(last_eha),
@@ -725,7 +825,7 @@ cens_datasets <- list(
 cens_models <- lapply(cens_datasets, function(d) {
   coxme(
     build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                      editors_var, composition_vars,
+                      editors_vars, composition_vars,
                       '(1|id)', '(1|last_86)', '(1|republic)'),
     data = d, ties = 'efron')
 })
@@ -815,9 +915,9 @@ build_cox_cal_formula <- function(...) {
 # Some variables need (or not) time interactions
 age_vars_cal <- c("journal_age_log")
 # repression_log cannot go in the model as it is collinear with the hazard function
-editors_var_cal <- c("editors_34", "editors_5", "editors_unk")
-editors_var_int_cal <- c("editors_34", "editors_5", "editors_5_age_log",
-                     "editors_unk", "editors_unk_age_log")
+editors_vars_cal <- c("editors_34", "editors_5", "editors_unk")
+editors_vars_int_cal <- c("editors_34", "editors_5", "editors_5_age_log",
+                         "editors_unk", "editors_unk_age_log")
 
 # Models
 models_cal <- list(
@@ -833,16 +933,16 @@ models_cal <- list(
   cox4 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars,              
                                      '(1|id)','(1|republic)'),
                data = periodical_year, ties = 'efron'),
-  cox5 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars, 'editors_log',
+  cox5 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars, 'editors_log_z',
                                      '(1|id)','(1|republic)'),
                data = periodical_year, ties = 'efron'),
-  cox6 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars, editors_var_cal,  
+  cox6 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars, editors_vars_cal,  
                                      '(1|id)','(1|republic)'),
                data = periodical_year, ties = 'efron'),
-  cox7 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars, editors_var_cal, composition_vars,
+  cox7 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars, editors_vars_cal, composition_vars,
                                      '(1|id)','(1|republic)'),
                data = periodical_year, ties = 'efron'),
-  cox8 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars, editors_var_int_cal, composition_vars,
+  cox8 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars, editors_vars_int_cal, composition_vars,
                                      '(1|id)','(1|republic)'),
                data = periodical_year, ties = 'efron')
 )
@@ -866,12 +966,12 @@ check_collinearity(models_cal$cox8)
 # Extra models
 models_interact <- list(
   cox1 = coxme(build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                                 editors_var, composition_vars,
+                                 editors_vars, composition_vars,
                                  'prev_samizdat:leningrad','prev_samizdat:moscow',
                                  '(1|id)','(1|last_86)','(1|republic)'),
                data = periodical_year ,ties = 'efron'),
   cox2 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars,
-                                     editors_var_int_cal, composition_vars,
+                                     editors_vars_int_cal, composition_vars,
                                      'prev_samizdat:leningrad','prev_samizdat:moscow',
                                      '(1|id)','(1|republic)'),
                data = periodical_year, ties = 'efron')
@@ -1128,6 +1228,7 @@ periodical_year_1990 <- periodical_year_1990 %>%
     # Covariates
     midjournals    = if_else(start %in% 1967:1976, 1, 0),
     latejournals     = if_else(start %in% 1977:1986, 1, 0),
+    editors_log_z    = datawizard::standardize(log(editors)),
     editors_34       = if_else(editors_cat == '3-4 editors', 1, 0),
     editors_5        = if_else(editors_cat == '5+ editors',  1, 0),
     editors_unk      = if_else(editors_cat == 'Unknown',     1, 0),
@@ -1136,7 +1237,6 @@ periodical_year_1990 <- periodical_year_1990 %>%
     # Perestroika effect
     perestroika      = factor(ifelse(last_90 >= 1986, 1, 0))
   ) %>%
-  left_join(periodicals[, .(id, editors_log, participants_log)], by = 'id') %>%
   left_join(repression, by = c('last_90' = 'year')) %>%
   mutate(
     # Interactions for standard model
@@ -1157,12 +1257,12 @@ periodical_year_1990[, republic := sub("\\|.*", "", country)]
 # Extra models
 models_extra <- list(
   cox1 = coxme(build_cox_formula(time_vars, repression_vars, location_vars, subject_vars,
-                                 editors_var, composition_vars,
+                                 editors_vars, composition_vars,
                                  'perestroika','perestroika_t',
                                  '(1|id)','(1|last_90)','(1|republic)'),
                data = periodical_year_1990 ,ties = 'efron'),
   cox2 = coxme(build_cox_cal_formula(age_vars_cal, location_vars, subject_vars,
-                                     editors_var_int_cal, composition_vars,
+                                     editors_vars_int_cal, composition_vars,
                                      'perestroika_journal_age',
                                      '(1|id)','(1|republic)'),
                data = periodical_year_1990, ties = 'efron')

@@ -2,7 +2,7 @@
 ## SAMIZDAT PROJECT
 ## (2) DATA TIDYING AND DESCRIPTIVES
 ## R script written by Jose Luis Estevez (University of Helsinki)
-## Date: Jul 10th, 2026
+## Date: Jul 30th, 2026
 ################################################################################
 
 # R PACKAGES REQUIRED
@@ -414,13 +414,217 @@ participants <- participants[order(journal_id)]
 
 ################################################################################
 
+# EDITORS AT START AND TIME-VARYING NUMBER OF EDITORS ----
+
+(role_audit <- participants[, .N, by = Role][order(-N)])
+# 115 unique values were observed, falling into three buckets: 
+# 1) plain role words with no digits ("editor", "initiator", "technical editor"); 
+# 2) issue-number-only mentions in many formats ("No. 3", "No. 1 - No. 4", "No. 1 (19) - No. 6 (24)", "No. 3-", etc.); 
+# 3) and year-bearing mentions, including some that mix a year range with a detailed issue list ("1975-1982, No. 35-53, 54-55, ...") 
+# and multiple non-contiguous year mentions ("1970, 1972-1973, No. 12, 28-30").
+
+# ------------------------------------------------------------------
+# STEP 1 -- PARSE Role INTO (start_year, end_year, tenure_type)
+# ------------------------------------------------------------------
+
+# All journals fall in 1956-1990, so any bare 2-digit year is unambiguously 19xx
+expand_2digit_year <- function(y) {
+  y <- as.integer(y)
+  ifelse(!is.na(y) & y < 100L, 1900L + y, y)
+}
+
+extract_min_issue <- function(role) {
+  hits <- str_extract_all(role, regex("No\\.?\\s*\\d+", ignore_case = TRUE))[[1]]
+  if (length(hits) == 0) return(NA_integer_)
+  nums <- as.integer(str_extract(hits, "\\d+"))
+  min(nums)
+}
+
+parse_role <- function(role) {
+  if (is.na(role)) {
+    return(data.table(role_start_year = NA_integer_, role_end_year = NA_integer_,
+                      role_tenure_type = "undated", role_min_issue = NA_integer_))
+  }
+  
+  ym <- str_match_all(role, "(\\d{4})(?:\\s*[-–—]\\s*(\\d{2,4}))?")[[1]]
+  
+  if (nrow(ym) > 0) {
+    starts <- as.integer(ym[, 2])
+    ends   <- ifelse(is.na(ym[, 3]), starts, expand_2digit_year(ym[, 3]))
+    return(data.table(role_start_year = min(starts), role_end_year = max(ends),
+                      role_tenure_type = "dated_range", role_min_issue = NA_integer_))
+  }
+  
+  if (str_detect(role, regex("No\\.?\\s*\\d+", ignore_case = TRUE))) {
+    return(data.table(role_start_year = NA_integer_, role_end_year = NA_integer_,
+                      role_tenure_type = "issue_based", role_min_issue = extract_min_issue(role)))
+  }
+  
+  data.table(role_start_year = NA_integer_, role_end_year = NA_integer_,
+             role_tenure_type = "undated", role_min_issue = NA_integer_)
+}
+
+parsed <- rbindlist(lapply(participants$Role, parse_role))
+participants[, `:=`(
+  role_start_year  = parsed$role_start_year,
+  role_end_year    = parsed$role_end_year,
+  role_tenure_type = parsed$role_tenure_type,
+  role_min_issue   = parsed$role_min_issue
+)]
+
+# Check for how many editors/journals, date or issue info is available 
+participants[, table(role_tenure_type, useNA = "always")]
+participants[role_tenure_type == 'dated_range',length(unique(journal_id))]
+participants[role_tenure_type == 'issue_based',length(unique(journal_id))]
+
+# Sanity check: dated ranges with end < start (none observed as of the last
+# audit, but re-check after any data refresh)
+participants[role_tenure_type == "dated_range" & role_end_year < role_start_year,
+             .(Participant, journal_id, Role, role_start_year, role_end_year)]
+
+# ------------------------------------------------------------------
+# STEP 2 -- FLAG tenures that fall outside the journal's own recorded start/end
+# ------------------------------------------------------------------
+participants[role_tenure_type == "dated_range",
+             out_of_bounds := (role_start_year < start) |
+               (!is.na(end) & role_end_year > end)]
+unresolved <- participants[out_of_bounds == TRUE,
+                           .(Participant, journal_id, Role, start, end,
+                             role_start_year, role_end_year)]
+unresolved  # inspect by hand before proceeding
+
+# These two cases corresponds to the journal Menestrel', operating between 1979-84
+# We can assume that Krylov was the single editor during the whole period, 
+# while Zhukov took over the journal for preservation...
+
+# ------------------------------------------------------------------
+# STEP 3 -- POLICY: how to treat editors with NO usable date OR issue
+#           info (the "undated" bucket, 82.4% of editor-role rows).#
+#   "assume_full_run" : treat as active journal-start to journal-end.
+#   "unknown"         : leave as NA/excluded rather than assumed present.
+# ------------------------------------------------------------------
+policy_undated <- "assume_full_run"   # <- change to "unknown" to compare
+
+eds_only <- participants[editor == 1]
+
+# ------------------------------------------------------------------
+# STEP 4 -- AT-START determination (per editor-role row), using the
+#           strongest available evidence type per row
+# ------------------------------------------------------------------
+eds_only[, at_start := NA]
+eds_only[, at_start_basis := NA_character_]
+
+# (a) Year evidence
+eds_only[role_tenure_type == "dated_range",
+         `:=`(at_start = (role_start_year <= start & role_end_year >= start),
+              at_start_basis = "year_evidence")]
+
+# (b) Issue-position evidence: present at start iff tied to issue No. 1.
+#     No year/cadence assumption involved.
+eds_only[role_tenure_type == "issue_based",
+         `:=`(at_start = (role_min_issue == 1),
+              at_start_basis = "issue_evidence")]
+
+# (c) No evidence at all -- policy call
+eds_only[role_tenure_type == "undated",
+         `:=`(at_start = (policy_undated == "assume_full_run"),
+              at_start_basis = "no_evidence_assumed")]
+if (policy_undated == "unknown") {
+  eds_only[role_tenure_type == "undated", `:=`(at_start = NA, at_start_basis = "no_evidence_unknown")]
+}
+
+eds_only[, table(at_start_basis, at_start, useNA = "always")]
+#  Under "assume_full_run": year_evidence rows are ~all TRUE by construction of the data available; 
+# issue_evidence splits 45 TRUE / 58 FALSE; no_evidence_assumed is all TRUE.
+
+# ------------------------------------------------------------------
+# STEP 5 -- editors_at_start (journal level)
+# ------------------------------------------------------------------
+editors_at_start <- eds_only[at_start == TRUE, 
+                             .(editors_at_start = uniqueN(Participant)), by = journal_id]
+
+periodicals <- merge(periodicals, editors_at_start,
+                     by.x = "id", by.y = "journal_id", all.x = TRUE)
+
+periodicals[, table(editors_at_start, useNA = "always")]
+# Compare to all editors
+periodicals[, table(editors, editors_at_start, useNA = "always")]
+
+# Sanity check: should never exceed the existing static count
+periodicals[editors_at_start > editors,
+            .(id, title, editors, editors_at_start)]  # should be empty
+
+# Create categorical version of editors at start 
+periodicals[,editors_at_start_cat := cut(editors_at_start,c(0,2,4,periodicals[,max(editors_at_start,na.rm=TRUE)]),right=TRUE)]
+periodicals[is.na(editors_at_start_cat), editors_at_start_cat := 'Unknown']
+periodicals[,editors_at_start_cat := factor(editors_at_start_cat,labels=c('1-2 editors','3-4 editors',
+                                                                          '5+ editors','Unknown'))]
+# Compare again to all editors
+periodicals[,table(editors_cat, editors_at_start_cat, useNA = 'always')]
+
+# ------------------------------------------------------------------
+# STEP 6 -- editors_time_varying (journal-year level)
+#           Merges onto the survSplit panel(s) built later
+# ------------------------------------------------------------------
+eds_only[, resolved_start := NA_integer_]
+eds_only[, resolved_end   := NA_integer_]
+
+eds_only[role_tenure_type == "dated_range",
+         `:=`(resolved_start = role_start_year, resolved_end = role_end_year)]
+
+# issue_based & at_start == TRUE: confirmed present at founding; we still
+# don't know when they LEFT, so absent other evidence, assume they stayed
+# through the journal's end 
+eds_only[role_tenure_type == "issue_based" & at_start == TRUE,
+         `:=`(resolved_start = start, resolved_end = end)]
+
+# issue_based & at_start == FALSE: confirmed NOT present at founding, but
+# we don't know which later year they joined -- resolved_start stays NA,
+# which excludes them from the time-varying spell table entirely
+
+if (policy_undated == "assume_full_run") {
+  eds_only[role_tenure_type == "undated",
+           `:=`(resolved_start = start, resolved_end = end)]
+}
+
+build_editor_spells <- function(eds_only) {
+  eds_only[!is.na(resolved_start) & !is.na(resolved_end),
+           .(spell_start = min(resolved_start), spell_end = max(resolved_end)),
+           by = .(id = journal_id, Participant)]
+}
+
+add_editors_time_varying <- function(panel, year_col, eds_spells) {
+  panel <- copy(panel)
+  panel[, y1 := get(year_col)]
+  panel[, y2 := get(year_col)]
+  setkey(panel, id, y1, y2)
+  
+  spells <- copy(eds_spells)
+  setkey(spells, id, spell_start, spell_end)
+  
+  ov <- foverlaps(panel, spells,
+                  by.x = c("id", "y1", "y2"),
+                  by.y = c("id", "spell_start", "spell_end"),
+                  type = "any", nomatch = NA)
+  
+  tv <- ov[, .(editors_time_varying = uniqueN(Participant[!is.na(Participant)])),
+           by = .(id, year = get(year_col))]
+  setnames(tv, "year", year_col)
+  
+  merge(panel[, !c("y1", "y2")], tv, by = c("id", year_col), all.x = TRUE)
+}
+
+eds_spells <- build_editor_spells(eds_only)
+
+###############################################################################
+
 # AFFILIATION NETWORK (BIPARTITE): JOURNAL-EDITOR ----
 
 # Check participants in multiple journals
 cat("Participants in multiple journals:", 
     participants[!is.na(Participant), sum(duplicated(Participant))], "\n")
 
-# If we wanted to exclude non editors
+# If we wanted to include non editors
 participants[editor == 0] # only 19 cases
 #participants[editor == 0,Participant := NA] 
 
@@ -931,6 +1135,68 @@ periodical_year_1990 <- as.data.table(
 periodical_year_1990[, onset_eha := onset - start]
 periodical_year_1990[, last_eha  := last_90  - start]
 periodical_year_1990[, closing := closing_1990]
+
+##############
+
+# Add time-varying information on number of editors
+periodical_year_1986 <- add_editors_time_varying(periodical_year_1986, "last_86", eds_spells)
+periodical_year_1990 <- add_editors_time_varying(periodical_year_1990, "last_90", eds_spells)
+
+periodical_year_1986[, table(editors_time_varying, useNA = "always")]
+# Send zero editors to NAs
+periodical_year_1986[editors_time_varying == 0, editors_time_varying := NA] 
+periodical_year_1990[editors_time_varying == 0, editors_time_varying := NA] 
+
+# Manual correction: in 1971, S. Kovalev was not active at the Chronicle
+periodical_year_1986[id == 'journ_121' & last_86 == 1971, editors_time_varying := editors_time_varying - 1]
+periodical_year_1990[id == 'journ_121' & last_90 == 1971, editors_time_varying := editors_time_varying - 1]
+
+# Sanity check: for a journal where every editor is fully resolved, the max of
+# editors_time_varying across its active years should equal the static
+# `editors` count; mismatches below are exactly the journals affected by
+# the "issue-based, not at start, timing unknown" exclusion -- expected,
+# not a bug, but worth knowing the scope of
+check <- periodical_year_1986[, .(max_tv = max(editors_time_varying, na.rm = TRUE)), by = id]
+check <- merge(check, periodicals[, .(id, editors)], by = "id")
+check[max_tv != editors]
+
+# And create categorical version of the time-varying dimension
+
+# Create categorical version of editors at start 
+periodical_year_1986[,editors_time_varying_cat := cut(editors_time_varying,c(0,2,4,periodical_year_1986[,max(editors_time_varying,na.rm=TRUE)]),right=TRUE)]
+periodical_year_1986[is.na(editors_time_varying_cat), editors_time_varying_cat := 'Unknown']
+periodical_year_1986[,editors_time_varying_cat := factor(editors_time_varying_cat,labels=c('1-2 editors','3-4 editors',
+                                                                          '5+ editors','Unknown'))]
+# Compare again to all editors
+periodical_year_1986[,table(editors_cat, editors_time_varying_cat, useNA = 'always')]
+periodical_year_1986[,table(editors_at_start_cat, editors_time_varying_cat, useNA = 'always')]
+
+# The same for the time window 1956-1990
+periodical_year_1990[,editors_time_varying_cat := cut(editors_time_varying,c(0,2,4,periodical_year_1990[,max(editors_time_varying,na.rm=TRUE)]),right=TRUE)]
+periodical_year_1990[is.na(editors_time_varying_cat), editors_time_varying_cat := 'Unknown']
+periodical_year_1990[,editors_time_varying_cat := factor(editors_time_varying_cat,labels=c('1-2 editors','3-4 editors',
+                                                                                           '5+ editors','Unknown'))]
+# Compare again to all editors
+periodical_year_1990[,table(editors_cat, editors_time_varying_cat, useNA = 'always')]
+periodical_year_1990[,table(editors_at_start_cat, editors_time_varying_cat, useNA = 'always')]
+
+# Visualize the evolution for journals with time-varying editors (vs total)
+journ_dated <- eds_only[role_tenure_type == 'dated_range', unique(journal_id)]
+ref_lines <- periodical_year_1990[id %in% journ_dated][!duplicated(id)]
+
+tiff(filename = "figures/Fig_editors_time_varying.tiff",
+     width = 18, height = 12, units = "cm",
+     compression = "lzw", bg = "white", res = 1000)
+ggplot(data = periodical_year_1990[id %in% journ_dated],
+       aes(x = last_90, y = editors_time_varying, color = title_cyrillic)) +
+  geom_hline(data = ref_lines,
+             aes(yintercept = editors, color = title_cyrillic),
+             linetype = 'dashed') +
+  geom_line(alpha = 0.5) + geom_point() +
+  facet_wrap(~title_cyrillic) +
+  labs(x = 'Year', y = 'Number of editors', color = 'Journal') +
+  theme_paper + theme(legend.position = 'none')
+dev.off()
 
 ################################################################################
 
