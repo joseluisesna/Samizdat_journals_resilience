@@ -1,4 +1,4 @@
-# Survival and mobility of self-published _samizdat_ periodicals in the Soviet Union between 1956 and 1990
+# Survival of underground _samizdat_ journals in the Soviet Union (1956-1990)
 
 [![R language](https://img.shields.io/badge/language-R-blue)](https://www.r-project.org/)
 [![Research Council of Finland funding](https://img.shields.io/badge/funding-Research_Council_of_Finland-green)](https://research.fi/en/results/funding/81442)
