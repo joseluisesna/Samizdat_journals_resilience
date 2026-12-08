@@ -4,7 +4,7 @@
 [![Research Council of Finland funding](https://img.shields.io/badge/funding-Research_Council_of_Finland-green)](https://research.fi/en/results/funding/81442)
 
 This repository contains the data and code to replicate the results of the article:
-- Estévez, J. L., & Sgourev, S. V. (in prep) 'Relational Strategies, Tensions, and Resilience: Underground Journals in the Soviet Union (1956-1990)'.
+- Estévez, J. L., & Sgourev, S. V. (in prep) 'Political Liberalization Turned Longevity into Vulnerability in Soviet Underground Publishing'.
 
 ## Purpose of the repository
 
@@ -16,39 +16,30 @@ It contains the complete dataset and the R code used for all analyses presented 
 The R code in this repository reproduces the data scraping, descriptive statistics, and final analyses (specifically the Exponential Random Graph Models (ERGMs), Cox survival models, and discrete-choice models).
 The analysis was conducted using R version 4.5.2 in RStudio 2026.05.0. 
 The following R packages (with their respective versions) were used:
-- [rvest]() (1.0.5)
-- [readxl]() (1.5.0)
-- [tidyverse]() (2.0.0)
-- [data.table](https://rdatatable.gitlab.io/data.table/) (1.18.4)
-- [dplyr](https://dplyr.tidyverse.org/) (1.2.1)
-- [ggpubr](https://rpkgs.datanovia.com/ggpubr/) (0.6.3)
-- [RColorBrewer]() (1.1-3)
-- [scales](https://scales.r-lib.org/) (1.4.0)
-- [stringr]() (1.6.0)
-- [maps]() (3.4.3)
-- [survival](https://github.com/therneau/survival) (3.8-6)
-- [bshazard](https://cran.r-project.org/web/packages/bshazard/index.html) (1.2)
-- [igraph](https://r.igraph.org/) (2.3.1)
-- [netseg](https://mbojan.github.io/netseg/) (1.0-3)
-- [broom](https://broom.tidymodels.org/articles/broom.html) (1.0.13)
-- [modelsummary](https://modelsummary.com/) (2.6.0)
-- [ggstatsplot](https://indrajeetpatil.github.io/ggstatsplot/) (1.0.0)
-- [sjPlot](https://strengejacke.github.io/sjPlot/) (2.9.0)
-- [patchwork]() (1.3.2)
-- [coxme](https://cran.r-project.org/web/packages/coxme/index.html) (2.2-22)
-- [splines](https://www.rdocumentation.org/packages/splines/versions/3.6.2) (4.5.2)
-- [lattice]() (0.22-9)
-- [gtsummary]() (2.5.1)
-- [performance](https://easystats.github.io/performance/) (0.17.0)
-- [parallel](https://stat.ethz.ch/R-manual/R-devel/library/parallel/doc/parallel.pdf) (4.5.2)
-- [mice](https://amices.org/mice/) (3.19.0)
-- [geosphere]() (1.6-8)
-- [intergraph]() (2.0-4)
-- [statnet]() (2019.6)
-- [ergMargins]() (1.6.1)
-- [mclogit]() (0.9.15)
-- [lme4]() (2.0-1)
-- [MASS]() (7.3-65)
+- rvest (1.0.5)
+- readxl (1.5.0)
+- tidyverse (2.0.0)
+- data.table (1.18.4)
+- dplyr (1.2.1)
+- stringr (1.6.0)
+- ggpubr (0.6.3)
+- RColorBrewer (1.1-3)
+- scales (1.4.0)
+- patchwork (1.3.2)
+- maps (3.4.3)
+- igraph (2.3.1)
+- netseg (1.0-3)
+- broom (1.0.13)
+- survival (3.8-6)
+- coxme (2.2-22)
+- splines (4.5.2)
+- modelsummary (2.6.0)
+- ggstatsplot (1.0.0)
+- sjPlot (2.9.0)
+- performance (0.17.0)
+- see (0.14.1)
+- datawizard (1.3.1)
+- mice (3.19.0)
 
 ## File list
 
@@ -56,10 +47,7 @@ The repository includes seven R scripts and a data folder:
 - [0_Samizdat_theme.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/0_Samizdat_theme.R)
 - [1_Data_retrieval.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/1_Data_retrieval.R)
 - [2_Data_tidying_and_descriptives.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/2_Data_tidying_and_descriptives.R)
-- [3_ERGM_analyses.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/3_ERGM_analyses.R)
-- [4_Cox_regression_analyses.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/4_Cox_regression_analyses.R)
-- [5_Conditional_logit_analyses.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/5_Conditional_logit_analyses.R)
-- [6_Cox_with_ecological_controls.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/6_Cox_with_ecological_controls.R)
+- [3_Cox_regression_analyses.R](https://github.com/joseluisesna/Samizdat_journals_resilience/blob/main/3_Cox_regression_analyse.R)
 
 ## Instructions for use
 
@@ -79,7 +67,7 @@ This research received support from the Research Council of Finland (AKA) (grant
 
 ## Citation
 
-- Estévez, J. L., & Sgourev, S. V. (in prep) 'Relational Strategies, Tensions, and Resilience: Underground Journals in the Soviet Union (1956-1990)'.
+- Estévez, J. L., & Sgourev, S. V. (in prep) 'Political Liberalization Turned Longevity into Vulnerability in Soviet Underground Publishing'.
 
 ## Contact information
 
