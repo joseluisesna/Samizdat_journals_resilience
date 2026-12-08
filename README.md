@@ -13,9 +13,7 @@ It contains the complete dataset and the R code used for all analyses presented 
 
 ## Software requirements
 
-The R code in this repository reproduces the data scraping, descriptive statistics, and final analyses (specifically the Exponential Random Graph Models (ERGMs), Cox survival models, and discrete-choice models).
-The analysis was conducted using R version 4.5.2 in RStudio 2026.05.0. 
-The following R packages (with their respective versions) were used:
+The R code in this repository reproduces the data scraping, data tidying and descriptive statistics, and the final analyses (Cox survival models, including mixed-effects Cox models and multiple imputation). The analysis was conducted using R version 4.5.2 in RStudio 2026.05.0. The following R packages (with their respective versions) were used:
 - rvest (1.0.5)
 - readxl (1.5.0)
 - tidyverse (2.0.0)
